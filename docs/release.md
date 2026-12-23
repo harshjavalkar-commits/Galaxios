@@ -38,7 +38,8 @@ Android (JDK 17, Android SDK platform 34 and build-tools 34.0.0 needed):
 ```bash
 ./gradlew assembleDebug testDebugUnitTest
 # signed release, using the same env vars as CI:
-KEYSTORE_PATH=release.jks KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew assembleRelease
+KEYSTORE_PATH="$PWD/../release.jks" KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew assembleRelease
+# KEYSTORE_PATH may be absolute, or relative to the app/ module directory.
 ```
 
 iOS needs macOS with Xcode:
