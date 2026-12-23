@@ -1,0 +1,484 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- BLE permissions -->
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
+    <!-- Downloading iPhone app icons from the App Store -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+
+    <!-- Updates from the watch itself: without this, even asking whether it's allowed is an error -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Asks for Wi-Fi while an update downloads -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
+    <!-- Notifications (Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Foreground service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
+    <!-- Answer calls on the watch through its own phone app (Settings → Answer calls on watch) -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <!-- Sending the watch's screenshots and recordings to the iPhone -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Calling a contact through the iPhone -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Voice memos, only while recording -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The iPhone's contacts and calendar in the watch's own apps -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- Readings from Galaxios Health, which is signed with the same key -->
+    <permission
+        android:name="com.watchbridge.permission.HEALTH_READINGS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.watchbridge.permission.HEALTH_READINGS" />
+    <queries>
+        <package android:name="com.watchbridge.health" />
+        <!-- The watch's apps, for the iPhone's list -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SET_ALARM" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <!-- Where a wrong time or time zone is fixed -->
+        <intent>
+            <action android:name="android.settings.DATE_SETTINGS" />
+        </intent>
+    </queries>
+    <!-- Opening screens for the iPhone, and app sizes: granted from a computer by install-watch.ps1 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Display and wake settings from the iPhone, granted from a computer by install-watch.ps1 -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
+
+    <!-- Health: steps, distance, floors, sleep, and heart rate (also with the app closed) -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.BODY_SENSORS_BACKGROUND" />
+
+    <!-- Workouts: the route, and going on with the screen off -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+
+    <!-- Do Not Disturb follows the iPhone's Focus -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- Restart the bridge after a reboot or app update -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Rest timer: the end-of-rest buzz must land on time, even in doze.
+         USE_EXACT_ALARM is granted to timer apps on 13+; older systems use the
+         auto-granted SCHEDULE_EXACT_ALARM (the code falls back to a window either way). -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
+    <!-- Declare BLE feature -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+
+    <application
+        android:name=".WatchBridgeApp"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <!-- Wear OS standalone flag — no companion app required -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Second launcher icon, "Music Control": opens straight into the media controls -->
+        <activity
+            android:name=".ui.MediaActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_media"
+            android:label="@string/media_app_name"
+            android:taskAffinity="com.watchbridge.media">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Third launcher icon, "Camera Remote": shutter button for the iPhone Camera app -->
+        <activity
+            android:name=".ui.CameraRemoteActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_camera"
+            android:label="@string/camera_app_name"
+            android:taskAffinity="com.watchbridge.camera">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Fourth launcher icon, "Rest Timer": standalone between-sets timer -->
+        <activity
+            android:name=".ui.RestTimerActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_timer"
+            android:label="@string/timer_app_name"
+            android:taskAffinity="com.watchbridge.timer">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Fifth launcher icon, "Workout": GPS workouts with map and splits -->
+        <activity
+            android:name=".ui.WorkoutActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_workout"
+            android:label="@string/workout_app_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.watchbridge.workout">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Opened by the Today tile and the watch face -->
+        <activity
+            android:name=".ui.FindPhoneActivity"
+            android:exported="true"
+            android:label="@string/find_app_name"
+            android:taskAffinity="" />
+        <activity
+            android:name=".ui.GlanceActivity"
+            android:exported="true"
+            android:taskAffinity="" />
+        <activity
+            android:name=".ui.FindWatchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
+
+        <activity
+            android:name=".ui.IncomingCallActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleInstance" />
+
+        <activity
+            android:name=".ui.OngoingCallActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance" />
+
+        <service
+            android:name=".service.WatchBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <service
+            android:name=".workout.WorkoutService"
+            android:exported="false"
+            android:foregroundServiceType="health|location" />
+
+        <!-- For the watch face -->
+        <service
+            android:name=".complication.PhoneBatteryComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_phone"
+            android:label="@string/battery_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="0" />
+        </service>
+        <service
+            android:name=".complication.WeatherComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_w_sun"
+            android:label="@string/weather_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT,LONG_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="1800" />
+        </service>
+        <service
+            android:name=".complication.NextEventComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_calendar"
+            android:label="@string/event_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="LONG_TEXT,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="600" />
+        </service>
+
+        <service
+            android:name=".complication.StepsComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_steps"
+            android:label="@string/steps_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="RANGED_VALUE,SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="900" />
+        </service>
+        <service
+            android:name=".complication.HeartRateComplication"
+            android:exported="true"
+            android:icon="@drawable/ic_health"
+            android:label="@string/heart_complication"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data
+                android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="SHORT_TEXT" />
+            <meta-data
+                android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="900" />
+        </service>
+
+        <!-- New steps, heart rates and sleep from the watch's health service -->
+        <service
+            android:name=".health.PassiveHealthService"
+            android:exported="true"
+            android:permission="com.google.android.wearable.healthservices.permission.PASSIVE_DATA_BINDING" />
+
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
+
+        <!-- Apps and watch faces sent from the iPhone -->
+        <receiver
+            android:name=".update.PhoneInstallReceiver"
+            android:exported="false" />
+
+        <!-- Reply on a Messages notification -->
+        <receiver
+            android:name=".notification.ReplyReceiver"
+            android:exported="false" />
+
+        <!-- Checks of the phonebook and messages links, from adb only (DUMP is the shell's) -->
+        <receiver
+            android:name=".classic.ClassicCheckReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
+
+        <!-- Buttons on the now playing notification -->
+        <receiver
+            android:name=".ams.MediaActionReceiver"
+            android:exported="false" />
+
+        <!-- Connection status tile -->
+        <service
+            android:name=".tile.ConnectionTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_bluetooth"
+            android:label="@string/tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher" />
+        </service>
+
+        <!-- Now playing tile with previous / play-pause / next -->
+        <service
+            android:name=".tile.MediaTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_music_note"
+            android:label="@string/media_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher_media" />
+        </service>
+
+        <!-- End-of-rest buzz, fired by AlarmManager so it survives doze and app death -->
+        <receiver
+            android:name=".timer.RestTimerAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Favourites tile: the people called most, one tap to call -->
+        <service
+            android:name=".tile.FavouritesTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_phone"
+            android:label="@string/favourites_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_phone" />
+        </service>
+
+        <!-- Rest timer tile: presets one swipe from the watch face -->
+        <service
+            android:name=".tile.RestTimerTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_timer"
+            android:label="@string/timer_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher_timer" />
+        </service>
+
+        <!-- Today's steps as a ring, and the heart rate -->
+        <service
+            android:name=".tile.ActivityTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_steps"
+            android:label="@string/activity_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher_workout" />
+        </service>
+
+        <!-- Weather, next event and Find iPhone -->
+        <service
+            android:name=".tile.TodayTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_calendar"
+            android:label="@string/today_tile_label"
+            android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER" />
+            </intent-filter>
+            <meta-data
+                android:name="androidx.wear.tiles.PREVIEW"
+                android:resource="@drawable/ic_launcher" />
+        </service>
+
+        <!-- Launched by the tile's "Use Android" chip -->
+        <activity
+            android:name=".service.UseAndroidActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Launched by the Favourites tile -->
+        <activity
+            android:name=".ui.CallActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Launched by the tile's Reconnect chip; tiles can only start activities -->
+        <activity
+            android:name=".tile.ReconnectActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <receiver
+            android:name=".phone.HealthSensors$ReadingReceiver"
+            android:exported="true"
+            android:permission="com.watchbridge.permission.HEALTH_READINGS">
+            <intent-filter>
+                <action android:name="com.watchbridge.action.HEALTH_READING" />
+                <action android:name="com.watchbridge.action.HEALTH_NIGHT" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

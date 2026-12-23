@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only apps signed with Galaxios's key may hold it: Galaxios and this one -->
+    <permission
+        android:name="com.watchbridge.permission.HEALTH_READINGS"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.watchbridge.permission.HEALTH_READINGS" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher_health"
+        android:label="Galaxios Health"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault">
+
+        <uses-library
+            android:name="com.google.android.wearable"
+            android:required="false" />
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <!-- No icon of its own: Galaxios opens it, also when the iPhone asks for a measurement -->
+        <activity
+            android:name=".health.MeasureActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:permission="com.watchbridge.permission.HEALTH_READINGS"
+            android:taskAffinity="com.watchbridge.health" />
+
+        <service
+            android:name=".health.TrackingService"
+            android:exported="false"
+            android:foregroundServiceType="health" />
+
+        <!-- Alarms and restarts; and Galaxios, which alone holds the permission -->
+        <receiver
+            android:name=".health.TrackingReceiver"
+            android:exported="true"
+            android:permission="com.watchbridge.permission.HEALTH_READINGS">
+            <intent-filter>
+                <action android:name="com.watchbridge.health.SET_NIGHT" />
+                <action android:name="com.watchbridge.health.ASK_NIGHT" />
+                <action android:name="com.watchbridge.health.START_RUN" />
+                <action android:name="com.watchbridge.health.STOP_RUN" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".health.SystemReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

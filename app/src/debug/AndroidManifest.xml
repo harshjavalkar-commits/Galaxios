@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- No title bar, so that a phone-sized emulator shows what a watch does -->
+    <application android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" tools:replace="android:theme">
+        <!-- Shows any screen with sample data, for pictures and checks -->
+        <activity android:name=".GalleryActivity" android:exported="true" android:taskAffinity="" />
+    </application>
+</manifest>

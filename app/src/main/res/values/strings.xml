@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Galaxios</string>
+    <string name="scanning">Scanning for phones...</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="paired">Paired</string>
+    <string name="not_connected">Not Connected</string>
+    <string name="connecting">Connecting...</string>
+    <string name="bonding">Pairing...</string>
+    <string name="connected">Connected</string>
+    <string name="scan_for_iphone">Scan for phone</string>
+    <string name="no_devices_found">No devices found</string>
+    <string name="notification_channel_service">Galaxios Service</string>
+    <string name="service_notification_title">Galaxios Active</string>
+    <string name="service_notification_text">Listening for phone notifications</string>
+    <string name="tile_label">iPhone</string>
+    <string name="media_app_name">Now Playing</string>
+    <string name="media_tile_label">Now Playing</string>
+    <string name="camera_app_name">Camera Remote</string>
+    <string name="timer_app_name">Rest Timer</string>
+    <string name="timer_tile_label">Rest Timer</string>
+    <string name="favourites_tile_label">Favourites</string>
+    <string name="workout_app_name">Workout</string>
+    <string name="find_app_name">Find iPhone</string>
+    <string name="today_tile_label">Today</string>
+    <string name="activity_tile_label">Activity</string>
+    <string name="steps_complication">Steps</string>
+    <string name="heart_complication">Heart rate</string>
+    <string name="battery_complication">iPhone battery</string>
+    <string name="weather_complication">Weather</string>
+    <string name="event_complication">Next event</string>
+</resources>

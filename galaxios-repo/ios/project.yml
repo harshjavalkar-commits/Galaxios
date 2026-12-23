@@ -1,0 +1,100 @@
+name: Galaxios
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    MARKETING_VERSION: "1.6.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+
+packages:
+  Adhan:
+    url: https://github.com/batoulapps/adhan-swift
+    from: 1.5.0
+
+targets:
+  Galaxios:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - target: GalaxiosWidget
+      - package: Adhan
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Galaxios
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        NSBluetoothAlwaysUsageDescription: Connects to your Galaxy Watch to read its battery and health data.
+        NSHealthUpdateUsageDescription: Saves the steps, distance, floors, heart rate, sleep, workouts, blood oxygen, heart rate variability, body composition and breathing sessions from your watch.
+        NSHealthShareUsageDescription: Galaxios reads only your height, weight, sex and age, which the watch needs to measure body composition.
+        NSLocationWhenInUseUsageDescription: Gets the weather where you are for your watch, and prayer times if you turn them on. Only an approximate location is used.
+        NSCalendarsFullAccessUsageDescription: Shows your next events on your watch.
+        NSRemindersFullAccessUsageDescription: Shows your reminders on your watch, where you can complete them.
+        NSLocalNetworkUsageDescription: Sends songs you choose to your watch over the Wi-Fi.
+        NSCameraUsageDescription: Lets you see the camera on your watch and take photos and videos from there.
+        NSMicrophoneUsageDescription: Records the sound of videos you take from your watch.
+        NSPhotoLibraryAddUsageDescription: Saves the photos you take with your watch, and the ones it sends you.
+        UIBackgroundModes: [bluetooth-central, audio]
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: App/Galaxios.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.security.application-groups: [group.com.watchbridge.companion]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.watchbridge.companion
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  GalaxiosWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: Adhan
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Galaxios
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/GalaxiosWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.watchbridge.companion]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.watchbridge.companion.widget
+
+  GalaxiosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Galaxios
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.watchbridge.companion.tests
+
+schemes:
+  Galaxios:
+    build:
+      targets:
+        Galaxios: all
+        GalaxiosTests: [test]
+    test:
+      targets: [GalaxiosTests]

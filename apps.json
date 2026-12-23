@@ -1,0 +1,129 @@
+{
+    "name":  "Galaxios",
+    "identifier":  "com.watchbridge.companion.source",
+    "subtitle":  "Galaxy Watch, meet iPhone.",
+    "iconURL":  "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+    "website":  "https://github.com/sherifrahim/galaxios",
+    "tintColor":  "#5E5CE6",
+    "apps":  [
+                 {
+                     "name":  "Galaxios",
+                     "bundleIdentifier":  "com.watchbridge.companion",
+                     "developerName":  "Galaxios",
+                     "subtitle":  "Galaxy Watch, meet iPhone.",
+                     "localizedDescription":  "Health, workouts with maps, weather, calendar and widgets for a Galaxy Watch with an iPhone. Needs the Galaxios app on the watch.",
+                     "iconURL":  "https://raw.githubusercontent.com/sherifrahim/galaxios/main/ios/App/Assets.xcassets/AppIcon.appiconset/icon.png",
+                     "tintColor":  "#5E5CE6",
+                     "category":  "utilities",
+                     "appPermissions":  {
+                                            "entitlements":  [
+                                                                 "com.apple.developer.healthkit",
+                                                                 "com.apple.security.application-groups"
+                                                             ],
+                                            "privacy":  {
+                                                            "NSBluetoothAlwaysUsageDescription":  "Connects to your Galaxy Watch to read its battery and health data.",
+                                                            "NSHealthUpdateUsageDescription":  "Saves the steps, distance, floors, heart rate, sleep and workouts from your watch.",
+                                                            "NSHealthShareUsageDescription":  "Galaxios only saves data; it doesn\u0027t read your Health data.",
+                                                            "NSLocationWhenInUseUsageDescription":  "Gets the weather where you are for your watch, and prayer times if you turn them on. Only an approximate location is used.",
+                                                            "NSCalendarsFullAccessUsageDescription":  "Shows your next events on your watch.",
+                                                            "NSRemindersFullAccessUsageDescription":  "Shows your reminders on your watch, where you can complete them.",
+                                                            "NSCameraUsageDescription":  "Lets you see the camera on your watch and take photos and videos from there.",
+                                                            "NSMicrophoneUsageDescription":  "Records the sound of videos you take from your watch.",
+                                                            "NSPhotoLibraryAddUsageDescription":  "Saves the photos you take with your watch, and the ones it sends you."
+                                                        }
+                                        },
+                     "versions":  [
+                                      {
+                                          "version":  "1.6.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-17",
+                                          "localizedDescription":  "**New**\n\n- Your contacts and calendar now show up in the watch\u0027s own Contacts and Calendar apps.\n- Display \u0026 Sound: change the watch\u0027s display and sound settings from the iPhone.\n- Apps on Watch: see what\u0027s installed and how much space it takes, and open or uninstall apps from the iPhone.\n- Alarms on Watch: set a watch alarm from the iPhone, or ask Siri.\n- Music to Watch: send songs from Files on the iPhone to the watch over Wi-Fi.\n- Where You Left It: the iPhone remembers where the watch last disconnected, and warns you if you walk away without it.\n- No more \"no phone\" icon on the watch face while the iPhone is connected.\n- The watch tells you when its clock or time zone doesn\u0027t match the iPhone\u0027s, and install-watch.ps1 now sets the time zone (#3).\n\n**Health, with Galaxios Health**\n\nGalaxios Health reads the watch\u0027s Samsung sensors: heart rate, blood oxygen, skin temperature, HRV and stress, body composition, ECG (saved as a PDF on the iPhone), guided breathing (saved as Mindful Minutes), overnight HRV and wrist temperature, and sweat loss on runs. Start a measurement on the watch or from the iPhone. Readings go to Apple Health, with a history, a widget and Siri.\n\nWhy it\u0027s a separate app and not in this release: it\u0027s built on Samsung\u0027s Health Sensor SDK, and Samsung only lets its partners distribute apps that use it. Galaxios isn\u0027t one, so the SDK can\u0027t be published here, not even inside Galaxios. If it were, Galaxios itself couldn\u0027t be released or built from the public code. Without Samsung\u0027s approval, its sensor service also only answers apps on a watch in developer mode. So Galaxios Health is a small watch app you build yourself, for your own watch: see health/README.md. Once it\u0027s on the watch, Galaxios and the iPhone app find it by themselves, and Measure on Watch shows up in the iPhone app.\n\nFor fitness and wellness only. The ECG is not a medical device and can\u0027t tell you whether you have a heart condition.\n\n**Updating**\n\nOn the watch: Galaxios \u003e Settings \u003e Updates. On the iPhone: SideStore.\n",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.6.0/Galaxios.ipa",
+                                          "size":  1712429,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.5.2",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-16",
+                                          "localizedDescription":  "Fewer missed notifications on the watch: those that arrive while it\u0027s disconnected now show up when it reconnects, and during Do Not Disturb they wait quietly instead of being dropped. Notifications that are silent on the iPhone stay off unless you turn on Show Silent Ones (they then come without vibrating). Only the watch app changed.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.5.2/Galaxios.ipa",
+                                          "size":  1408789,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.5.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-16",
+                                          "localizedDescription":  "Fewer missed notifications on the watch: those that arrive while it\u0027s disconnected now show up when it reconnects, and during Do Not Disturb they wait quietly instead of being dropped. Notifications that are silent on the iPhone stay off unless you turn on Show Silent Ones (they then come without vibrating). Only the watch app changed.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.5.1/Galaxios.ipa",
+                                          "size":  1408793,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.5.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-14",
+                                          "localizedDescription":  "Islamic features are now opt-in, under Watch \u003e Islamic on the iPhone: turn on the verse of the day again if you had it. New widgets: Verse of the Day (calligraphy, Arabic and English, or English; three scripts, four colour sets) and Prayer Times (next prayer with a countdown, the day\u0027s times), on the Home Screen and the Lock Screen. Prayer times are worked out on the iPhone with Adhan. On the watch, the verse card is higher up on the home screen.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.5.0/Galaxios.ipa",
+                                          "size":  1387109,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.4.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-14",
+                                          "localizedDescription":  "Say a reminder on the watch and it lands in the iPhone\u0027s Reminders; voice memos go to Files. A Favourites tile for the people you call most. A verse from the Quran each day, and a morning card with the weather, first event, sleep and the iPhone\u0027s charge. Record videos from the watch\u0027s camera remote. Send Wear OS apps and watch faces from the iPhone to install them. The watch\u0027s settings are kept on the iPhone and come back after a reset.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.4.0/Galaxios.ipa",
+                                          "size":  1102156,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.3.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-13",
+                                          "localizedDescription":  "Photos and files now go between the iPhone and the watch in seconds instead of minutes.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.3.1/Galaxios.ipa",
+                                          "size":  1074620,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.3.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-13",
+                                          "localizedDescription":  "Reply to iMessages and texts from the watch. Recent calls and contacts on the watch, and calling from there. Copy text and send photos and files between the watch and the iPhone. On the iPhone, allow Sync Contacts and Show Notifications under the watch in Settings \u003e Bluetooth.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.3.0/Galaxios.ipa",
+                                          "size":  1074612,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.2.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "**Watch**\n- The iPhone\u0027s battery is larger at the top of the app, and shows whether the iPhone is charging. Also on the iPhone tile and the watch face.\n- No more low battery warning while the iPhone is charging.\n\nUpdate both apps: the iPhone app tells the watch about charging. With an older iPhone app, the watch works it out from the level going up, a few minutes later.\n\nTested on an emulator and a simulator, not yet on a real watch and iPhone.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.2.1/Galaxios.ipa",
+                                          "size":  1047563,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.2.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "**Watch**\n- A new design on every screen and tile, closer to the iPhone app.\n- A new Activity tile, and your steps and heart rate for watch faces that can show them.\n- Choose which iPhone apps may notify you: Settings \u003e Notifications \u003e Apps.\n- Distances in kilometres or miles, as your iPhone is set.\n- A workout is kept if the app stops while it is running.\n\n**iPhone**\n- A daily step goal, trends against the week before, and an estimated resting heart rate.\n- Notifications when the watch\u0027s battery is low or full, and when you reach your goal.\n- A steps widget, shortcuts for the watch\u0027s battery and your steps, and an export of all your data.\n- Less work in the background for each sync.\n\n**Fixed**\n- Opening Settings on the watch closed the app, so 1.1 can\u0027t update itself. Install this version from the computer once with `install-watch.ps1`; updates from the watch should work from here on.\n\nThe new parts were tested on an emulator and a simulator, not yet on a real watch and iPhone.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.2.0/Galaxios.ipa",
+                                          "size":  1045248,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.1.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-10",
+                                          "localizedDescription":  "The first Galaxios release. A watch app and an iPhone app with notifications, calls, music, health, GPS workouts with maps, weather, calendar and widgets. It\u0027s early: only used on a Galaxy Watch 7, and recording a workout outdoors has not been tested on a real watch yet. See SETUP.md to install it.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.1.0/Galaxios.ipa",
+                                          "size":  939433,
+                                          "minOSVersion":  "17.0"
+                                      }
+                                  ]
+                 }
+             ]
+}
