@@ -271,7 +271,7 @@ class AncsNotificationPipeline(
             appBundleId = appId ?: "",
             categoryId = event.categoryId,
             title = attrs.title,
-            body = attrs.text
+            body = attrs.message
         )
         if (filterDecision is NotificationFilter.Decision.Block) {
             Log.d(TAG, "Filtered by NotificationFilter: ${filterDecision.reason}")

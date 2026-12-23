@@ -33,7 +33,6 @@ import com.watchbridge.ui.components.NavigationRow
 import com.watchbridge.ui.components.SectionHeader
 import com.watchbridge.ui.components.SwitchRow
 import com.watchbridge.ui.components.WatchList
-import com.watchbridge.ui.screens.NotificationFilterScreen
 import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.update.AppUpdater
 import kotlin.math.roundToInt
@@ -45,7 +44,9 @@ private enum class Page(val title: String) { MAIN("Settings"), NOTIFICATIONS("No
 @Composable
 fun SettingsScreen(settings: SettingsManager) {
     var page by rememberSaveable { mutableStateOf(Page.MAIN) }
-    BackHandler(page != Page.MAIN) { page = if (page == Page.APPS) Page.NOTIFICATIONS else Page.MAIN }
+    BackHandler(page != Page.MAIN) {
+        page = if (page == Page.APPS || page == Page.FILTERS) Page.NOTIFICATIONS else Page.MAIN
+    }
     // Every page starts at its top
     key(page) {
         when (page) {
@@ -110,7 +111,7 @@ private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
             NavigationRow("Notifications", R.drawable.ic_notif_other, SystemColors.Red) { onOpen(Page.NOTIFICATIONS) }
         }
         item {
-            NavigationRow("Notification Filters", R.drawable.ic_filter_list, SystemColors.Purple) { onOpen(Page.FILTERS) }
+            NavigationRow("Notification Filters", R.drawable.ic_settings, SystemColors.Teal) { onOpen(Page.FILTERS) }
         }
         item { NavigationRow("Alerts", R.drawable.ic_flash, SystemColors.Orange) { onOpen(Page.ALERTS) } }
         item {
@@ -185,15 +186,9 @@ private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
 
 @Composable
 private fun FilterSettings(settings: SettingsManager) {
-    // NotificationFilter is a class that needs a context; we get it from the service
-    // For now, show a placeholder that explains the feature
     val context = LocalContext.current
-    val filter = NotificationFilter(context, settings)
-    NotificationFilterScreen(
-        onBack = { },
-        settings = settings,
-        filter = filter
-    )
+    val filter = remember { NotificationFilter(context, settings) }
+    NotificationFilterScreen(settings = settings, filter = filter)
 }
 
 @Composable

@@ -47,6 +47,18 @@ class NotificationFilter(
         private const val KEY_REGEX_PATTERNS = "regex_patterns"
         private const val KEY_FILTER_MODE = "filter_mode" // 0 = allowlist, 1 = blocklist
         private const val KEY_REGEX_ENABLED = "regex_enabled"
+
+        /** Pure allowlist/blocklist check, shared with the service and unit tests. */
+        internal fun blocksApp(mode: FilterMode, appBundleId: String, allowRaw: String, blockRaw: String): Boolean {
+            val app = appBundleId.lowercase()
+            return when (mode) {
+                FilterMode.ALLOWLIST -> parseAppList(allowRaw).let { it.isNotEmpty() && app !in it }
+                FilterMode.BLOCKLIST -> app in parseAppList(blockRaw)
+            }
+        }
+
+        private fun parseAppList(raw: String): Set<String> =
+            raw.split(",").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet()
     }
 
     /** Filter mode: allowlist (only listed apps) or blocklist (all except listed) */
@@ -66,22 +78,22 @@ class NotificationFilter(
 
     // Observable state for UI
     private val _mode = MutableStateFlow<FilterMode>(
-        if (prefs.getInt(KEY_FILTER_MODE, 0) == 0) FilterMode.ALLOWLIST else FilterMode.BLOCKLIST
+        if (prefs.getInt(KEY_FILTER_MODE, 1) == 0) FilterMode.ALLOWLIST else FilterMode.BLOCKLIST
     )
     val mode: StateFlow<FilterMode> = _mode.asStateFlow()
 
     private val _allowlist = MutableStateFlow<String>(
-        prefs.getString(KEY_ALLOWLIST, "")
+        prefs.getString(KEY_ALLOWLIST, "").orEmpty()
     )
     val allowlist: StateFlow<String> = _allowlist.asStateFlow()
 
     private val _blocklist = MutableStateFlow<String>(
-        prefs.getString(KEY_BLOCKLIST, "")
+        prefs.getString(KEY_BLOCKLIST, "").orEmpty()
     )
     val blocklist: StateFlow<String> = _blocklist.asStateFlow()
 
     private val _regexPatterns = MutableStateFlow<String>(
-        prefs.getString(KEY_REGEX_PATTERNS, "")
+        prefs.getString(KEY_REGEX_PATTERNS, "").orEmpty()
     )
     val regexPatterns: StateFlow<String> = _regexPatterns.asStateFlow()
 
@@ -92,12 +104,6 @@ class NotificationFilter(
 
     // Compiled regex cache
     private val regexCache = ConcurrentHashMap<String, Pattern>()
-
-    init {
-        // Ensure defaults
-        if (!_allowlist.value.isNullOrBlank()) _allowlist.value
-        if (!_blocklist.value.isNullOrBlank()) _blocklist.value
-    }
 
     /**
      * Decide whether a notification should be shown.
@@ -114,13 +120,16 @@ class NotificationFilter(
             return Decision.Block("Category ${categoryName(categoryId)} disabled")
         }
 
+        // Read prefs, not the UI instance's flows: the service and settings screen hold separate instances.
+        val currentMode = if (prefs.getInt(KEY_FILTER_MODE, 1) == 0) FilterMode.ALLOWLIST else FilterMode.BLOCKLIST
+
         // 2. Check app-level allowlist/blocklist
-        val appDecision = checkAppList(appBundleId)
+        val appDecision = checkAppList(appBundleId, currentMode)
         if (appDecision is Decision.Block) return appDecision
 
         // 3. Check regex patterns (if enabled)
-        if (_regexEnabled.value) {
-            val regexDecision = checkRegex(title, body)
+        if (prefs.getBoolean(KEY_REGEX_ENABLED, false)) {
+            val regexDecision = checkRegex(title, body, prefs.getString(KEY_REGEX_PATTERNS, "").orEmpty().orEmpty())
             if (regexDecision is Decision.Block) return regexDecision
         }
 
@@ -128,30 +137,18 @@ class NotificationFilter(
         return Decision.Allow("Passed all filters")
     }
 
-    private fun checkAppList(appBundleId: String): Decision {
-        val allowlistSet = parsePackageList(_allowlist.value)
-        val blocklistSet = parsePackageList(_blocklist.value)
-
-        return when (_mode.value) {
-            FilterMode.ALLOWLIST -> {
-                if (allowlistSet.contains(appBundleId)) {
-                    Decision.Allow("App in allowlist")
-                } else {
-                    Decision.Block("App not in allowlist (mode=allowlist)")
-                }
-            }
-            FilterMode.BLOCKLIST -> {
-                if (blocklistSet.contains(appBundleId)) {
-                    Decision.Block("App in blocklist")
-                } else {
-                    Decision.Allow("App not in blocklist")
-                }
-            }
+    private fun checkAppList(appBundleId: String, mode: FilterMode): Decision {
+        val allowRaw = prefs.getString(KEY_ALLOWLIST, "").orEmpty()
+        val blockRaw = prefs.getString(KEY_BLOCKLIST, "").orEmpty()
+        return if (blocksApp(mode, appBundleId, allowRaw, blockRaw)) {
+            Decision.Block("Blocked by app list")
+        } else {
+            Decision.Allow("Passed app list")
         }
     }
 
-    private fun checkRegex(title: String?, body: String?): Decision {
-        val patterns = parseRegexPatterns(_regexPatterns.value)
+    private fun checkRegex(title: String?, body: String?, rawPatterns: String): Decision {
+        val patterns = parseRegexPatterns(rawPatterns)
         if (patterns.isEmpty()) return Decision.Allow("No regex patterns")
 
         val text = "${title ?: ""} ${body ?: ""}".trim()
@@ -164,13 +161,6 @@ class NotificationFilter(
         }
         return Decision.Allow("No regex matched")
     }
-
-    /** Parse comma-separated package list into a set */
-    private fun parsePackageList(raw: String): Set<String> =
-        raw.split(",")
-            .map { it.trim().lowercase() }
-            .filter { it.isNotBlank() }
-            .toSet()
 
     /** Parse newline-separated regex patterns, returning (raw, compiled) pairs */
     private fun parseRegexPatterns(raw: String): List<Pair<String, Pattern>> =
@@ -221,25 +211,25 @@ class NotificationFilter(
 
     /** Convenience: add a single app to allowlist */
     fun addToAllowlist(bundleId: String) {
-        val set = parsePackageList(_allowlist.value) + bundleId.lowercase()
+        val set = parseAppList(_allowlist.value) + bundleId.lowercase()
         setAllowlist(set.joinToString(","))
     }
 
     /** Convenience: remove a single app from allowlist */
     fun removeFromAllowlist(bundleId: String) {
-        val set = parsePackageList(_allowlist.value) - bundleId.lowercase()
+        val set = parseAppList(_allowlist.value) - bundleId.lowercase()
         setAllowlist(set.joinToString(","))
     }
 
     /** Convenience: add a single app to blocklist */
     fun addToBlocklist(bundleId: String) {
-        val set = parsePackageList(_blocklist.value) + bundleId.lowercase()
+        val set = parseAppList(_blocklist.value) + bundleId.lowercase()
         setBlocklist(set.joinToString(","))
     }
 
     /** Convenience: remove a single app from blocklist */
     fun removeFromBlocklist(bundleId: String) {
-        val set = parsePackageList(_blocklist.value) - bundleId.lowercase()
+        val set = parseAppList(_blocklist.value) - bundleId.lowercase()
         setBlocklist(set.joinToString(","))
     }
 
