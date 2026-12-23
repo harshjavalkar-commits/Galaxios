@@ -167,6 +167,7 @@ class Sensors(private val context: Context) {
         val rates = mutableListOf<Int>()
         val temperatures = mutableListOf<Pair<Float, Float>>()
         val ecg = Ecg()
+        var leadOn = false
 
         var ended = false
 
@@ -208,7 +209,14 @@ class Sensors(private val context: Context) {
                     if (skin != null && skin in 20f..45f) temperatures += skin to (air ?: Float.NaN)
                 }
                 Kind.ECG -> {
-                    val on = point.value(ValueKey.EcgSet.LEAD_OFF) == 0
+                    // The watch reports contact (0) or no contact (5) only on the first point of
+                    // each batch of 10, and -1 on the rest: those keep the last state it reported
+                    when (point.value(ValueKey.EcgSet.LEAD_OFF)) {
+                        0 -> leadOn = true
+                        5 -> leadOn = false
+                        else -> {}
+                    }
+                    val on = leadOn
                     val mv = point.value(ValueKey.EcgSet.ECG_MV)
                     if (on && mv != null) {
                         ecg.add(point.timestamp, mv)
