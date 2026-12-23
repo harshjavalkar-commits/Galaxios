@@ -26,19 +26,21 @@ import com.watchbridge.phone.WatchCalendar
 import com.watchbridge.phone.WatchContacts
 import com.watchbridge.phone.WatchSettings
 import kotlin.concurrent.thread
+import com.watchbridge.filter.NotificationFilter
 import com.watchbridge.settings.SettingsManager
 import com.watchbridge.ui.components.Footnote
 import com.watchbridge.ui.components.NavigationRow
 import com.watchbridge.ui.components.SectionHeader
 import com.watchbridge.ui.components.SwitchRow
 import com.watchbridge.ui.components.WatchList
+import com.watchbridge.ui.screens.NotificationFilterScreen
 import com.watchbridge.ui.theme.SystemColors
 import com.watchbridge.update.AppUpdater
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** The pages of Settings: short lists instead of one long one. */
-private enum class Page(val title: String) { MAIN("Settings"), NOTIFICATIONS("Notifications"), APPS("Apps"), ALERTS("Alerts") }
+private enum class Page(val title: String) { MAIN("Settings"), NOTIFICATIONS("Notifications"), FILTERS("Notification Filters"), APPS("Apps"), ALERTS("Alerts") }
 
 @Composable
 fun SettingsScreen(settings: SettingsManager) {
@@ -48,7 +50,8 @@ fun SettingsScreen(settings: SettingsManager) {
     key(page) {
         when (page) {
             Page.MAIN -> MainSettings(settings) { page = it }
-            Page.NOTIFICATIONS -> NotificationSettings(settings) { page = Page.APPS }
+            Page.NOTIFICATIONS -> NotificationSettings(settings) { page = Page.FILTERS }
+            Page.FILTERS -> FilterSettings(settings)
             Page.APPS -> AppSettings(settings)
             Page.ALERTS -> AlertSettings(settings)
         }
@@ -105,6 +108,9 @@ private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
     WatchList(Page.MAIN.title) {
         item {
             NavigationRow("Notifications", R.drawable.ic_notif_other, SystemColors.Red) { onOpen(Page.NOTIFICATIONS) }
+        }
+        item {
+            NavigationRow("Notification Filters", R.drawable.ic_filter_list, SystemColors.Purple) { onOpen(Page.FILTERS) }
         }
         item { NavigationRow("Alerts", R.drawable.ic_flash, SystemColors.Orange) { onOpen(Page.ALERTS) } }
         item {
@@ -175,6 +181,19 @@ private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun FilterSettings(settings: SettingsManager) {
+    // NotificationFilter is a class that needs a context; we get it from the service
+    // For now, show a placeholder that explains the feature
+    val context = LocalContext.current
+    val filter = NotificationFilter(context, settings)
+    NotificationFilterScreen(
+        onBack = { },
+        settings = settings,
+        filter = filter
+    )
 }
 
 @Composable

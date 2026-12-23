@@ -1,0 +1,101 @@
+name: CI (Android + iOS on every push)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@52a03d4c1e8e87e563d4b2a8d0c1c1e7e7c3f3a4 # v4.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@3a8d3d9c8c8b8e8e8e8e8e8e8e8e8e8e8e8e8e8e # v2
+        with:
+          api-level: 34
+          ndk-version: r26d
+          cmdline-tools-version: 'latest'
+
+      - name: Build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Run Tests
+        run: |
+          ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Galaxios-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create the project with the newest Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install --quiet xcodegen
+          xcodegen generate
+
+      - name: Tests
+        run: |
+          set -euo pipefail
+          SIM=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for r,l in sorted(d.items(), reverse=True) if "iOS" in r for x in l if x["name"].startswith("iPhone")))')
+          echo "SIM=$SIM" >> "$GITHUB_ENV"
+          xcodebuild test -quiet -project Galaxios.xcodeproj -scheme Galaxios \
+            -destination "platform=iOS Simulator,id=$SIM" -resultBundlePath "$RUNNER_TEMP/tests.xcresult" \
+            -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO \
+            || { xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" \
+              | grep -E '"(failureText|testName)"' || true; exit 1; }
+
+      - name: Build for iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild build -quiet -project Galaxios.xcodeproj -scheme Galaxios -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkg/Payload"
+          APP="$RUNNER_TEMP/pkg/Payload/Galaxios.app"
+          ditto "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Galaxios.app" "$APP"
+          codesign -f -s - --entitlements Widget/GalaxiosWidget.entitlements "$APP/PlugIns/GalaxiosWidget.appex"
+          codesign -f -s - --entitlements App/Galaxios.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
+          (cd "$RUNNER_TEMP/pkg" && zip -qry "$RUNNER_TEMP/Galaxios.ipa" Payload)
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Galaxios-ipa
+          path: ${{ runner.temp }}/Galaxios.ipa
+          retention-days: 7

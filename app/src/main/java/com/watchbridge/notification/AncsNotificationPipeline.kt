@@ -10,6 +10,7 @@ import com.watchbridge.ancs.AncsConstants
 import com.watchbridge.ancs.AncsNotificationEvent
 import com.watchbridge.ancs.AncsSessionManager
 import com.watchbridge.ble.BleConnectionManager
+import com.watchbridge.filter.NotificationFilter
 import com.watchbridge.service.PhoneSwitch
 import com.watchbridge.settings.SettingsManager
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +34,8 @@ class AncsNotificationPipeline(
     private val callHandler: CallNotificationHandler,
     private val appNameResolver: AppNameResolver,
     private val appIconResolver: AppIconResolver,
-    private val settings: SettingsManager
+    private val settings: SettingsManager,
+    private val notificationFilter: NotificationFilter
 ) {
 
     companion object {
@@ -260,6 +262,19 @@ class AncsNotificationPipeline(
         }
 
         if (appId != null && settings.isAppMuted(appId)) {
+            pendingEvents.remove(attrs.notificationUid)
+            return
+        }
+
+        // Fork: NotificationFilter (allowlist/blocklist/regex)
+        val filterDecision = notificationFilter.decide(
+            appBundleId = appId ?: "",
+            categoryId = event.categoryId,
+            title = attrs.title,
+            body = attrs.text
+        )
+        if (filterDecision is NotificationFilter.Decision.Block) {
+            Log.d(TAG, "Filtered by NotificationFilter: ${filterDecision.reason}")
             pendingEvents.remove(attrs.notificationUid)
             return
         }

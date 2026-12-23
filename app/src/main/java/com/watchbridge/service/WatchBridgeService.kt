@@ -30,6 +30,7 @@ import com.watchbridge.call.WatchCalls
 import com.watchbridge.complication.Complications
 import com.watchbridge.health.HealthGattServer
 import com.watchbridge.health.HealthRecorder
+import com.watchbridge.filter.NotificationFilter
 import com.watchbridge.notification.AncsNotificationPipeline
 import com.watchbridge.notification.AppIconResolver
 import com.watchbridge.notification.AppNameResolver
@@ -187,6 +188,7 @@ class WatchBridgeService : Service() {
         val callHandler = CallNotificationHandler(this, renderer)
         val appNameResolver = AppNameResolver(this)
         val appIconResolver = AppIconResolver(this)
+        val notificationFilter = NotificationFilter(this, settings)
         val pipe = AncsNotificationPipeline(
             context = this,
             connectionManager = connMgr,
@@ -195,7 +197,8 @@ class WatchBridgeService : Service() {
             callHandler = callHandler,
             appNameResolver = appNameResolver,
             appIconResolver = appIconResolver,
-            settings = settings
+            settings = settings,
+            notificationFilter = notificationFilter
         )
 
         val media = AmsMediaManager(connMgr)

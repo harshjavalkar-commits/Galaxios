@@ -1,0 +1,133 @@
+name: Release (signed APK + IPA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name (e.g., 1.2.3)'
+        required: true
+      tag:
+        description: 'Git tag (e.g., v1.2.3)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@52a03d4c1e8e87e563d4b2a8d0c1c1e7e7c3f3a4 # v4.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@3a8d3d9c8c8b8e8e8e8e8e8e8e8e8e8e8e8e8e8e # v2
+        with:
+          api-level: 34
+          ndk-version: r26d
+          cmdline-tools-version: 'latest'
+
+      - name: Decode Keystore
+        id: keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > keystore.jks
+          echo "keystore_path=keystore.jks" >> $GITHUB_OUTPUT
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file=${{ steps.keystore.outputs.keystore_path }} \
+            -Pandroid.injected.signing.store.password=$KEYSTORE_PASSWORD \
+            -Pandroid.injected.signing.key.alias=$KEY_ALIAS \
+            -Pandroid.injected.signing.key.password=$KEY_PASSWORD \
+            --no-daemon
+
+      - name: Rename APK
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          mv app/build/outputs/apk/release/app-release.apk Galaxios-${VERSION}.apk
+
+      - name: Upload Signed APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Galaxios-signed-apk
+          path: Galaxios-*.apk
+          retention-days: 90
+
+      - name: Create GitHub Release (Android)
+        uses: softprops/action-gh-release@de2c0eb89de2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: Galaxios ${{ github.event.inputs.version }}
+          files: Galaxios-*.apk
+          draft: false
+          prerelease: false
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Create the project with the newest Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+          xcodebuild -version
+          command -v xcodegen || brew install --quiet xcodegen
+          xcodegen generate
+
+      - name: Build for iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild build -quiet -project Galaxios.xcodeproj -scheme Galaxios -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkg/Payload"
+          APP="$RUNNER_TEMP/pkg/Payload/Galaxios.app"
+          ditto "$RUNNER_TEMP/device/Build/Products/Release-iphoneos/Galaxios.app" "$APP"
+          codesign -f -s - --entitlements Widget/GalaxiosWidget.entitlements "$APP/PlugIns/GalaxiosWidget.appex"
+          codesign -f -s - --entitlements App/Galaxios.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
+          (cd "$RUNNER_TEMP/pkg" && zip -qry "$RUNNER_TEMP/Galaxios.ipa" Payload)
+
+      - name: Rename IPA
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          mv "$RUNNER_TEMP/Galaxios.ipa" "Galaxios-${VERSION}.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Galaxios-ipa
+          path: Galaxios-*.ipa
+          retention-days: 90
+
+      - name: Create GitHub Release (iOS)
+        uses: softprops/action-gh-release@de2c0eb89de2a093876385947365aca7b0e5f844 # v1
+        with:
+          tag_name: ${{ github.event.inputs.tag }}
+          name: Galaxios ${{ github.event.inputs.version }}
+          files: Galaxios-*.ipa
+          draft: false
+          prerelease: false
