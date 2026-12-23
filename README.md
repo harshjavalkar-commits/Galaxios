@@ -86,6 +86,8 @@ Galaxios has no account, server, ads or tracking. The watch and the iPhone talk 
 
 The code inside is still called `watchbridge`, and so are the app IDs: changing them would make everyone pair and install again.
 
+Notification filtering, its limits, and what actually reduces iPhone-to-watch latency: [docs/notifications.md](docs/notifications.md). Signing, release artifacts and installing: [docs/release.md](docs/release.md).
+
 ## Thanks
 
 Galaxios grew out of WatchBridge by [Raj Tiwari](https://github.com/rajtiwariee/watchbridge), who made the first connection to iOS's notifications, and the versions by [WasThatRudy](https://github.com/WasThatRudy/watchbridge), [Irwanripansyahh](https://github.com/Irwanripansyahh/watchbridge) and [Faizanabid1](https://github.com/Faizanabid1/OpenGalaxyWatch), who added calls, music, the camera remote, tiles and much more. Replies, contacts and recent calls, and sharing between the watch and the iPhone came after seeing them in [Loxis](https://github.com/geclon/Loxis) by geclon; Galaxios has its own code for them, written from the Bluetooth specifications. Much of the code was written with Claude. The daily verse comes from [AlQuran Cloud](https://alquran.cloud), in the Uthmani script and the Saheeh International translation, and prayer times from [Adhan](https://github.com/batoulapps/adhan-swift) by Batoul Apps (MIT).
