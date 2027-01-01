@@ -53,6 +53,20 @@ final class Companion: ObservableObject {
             shareSteps(celebrates: false)
         }
     }
+    /// Move, Exercise and Stand, also for the watch's rings.
+    @Published var activityGoals = DailyActivity.Goals(
+        move: UserDefaults.standard.object(forKey: "moveGoal") as? Int ?? 400,
+        exercise: UserDefaults.standard.object(forKey: "exerciseGoal") as? Int ?? 30,
+        stand: UserDefaults.standard.object(forKey: "standGoal") as? Int ?? 12
+    ) {
+        didSet {
+            guard activityGoals != oldValue else { return }
+            UserDefaults.standard.set(activityGoals.move, forKey: "moveGoal")
+            UserDefaults.standard.set(activityGoals.exercise, forKey: "exerciseGoal")
+            UserDefaults.standard.set(activityGoals.stand, forKey: "standGoal")
+            hello()
+        }
+    }
     @Published var batteryAlerts = UserDefaults.standard.object(forKey: "batteryAlerts") as? Bool ?? true {
         didSet { UserDefaults.standard.set(batteryAlerts, forKey: "batteryAlerts") }
     }
@@ -121,7 +135,8 @@ final class Companion: ObservableObject {
     private func hello() {
         let units = DistanceUnits.current.name
         var hello: [String: Any] = [
-            "maxHR": maxHeartRate, "fresh": library.isNew, "units": units, "goal": stepGoal
+            "maxHR": maxHeartRate, "fresh": library.isNew, "units": units, "goal": stepGoal,
+            "move": activityGoals.move, "exercise": activityGoals.exercise, "stand": activityGoals.stand
         ]
         if let profile { hello["profile"] = profile }
         let isSent = link.send(Message.json("hello", hello))

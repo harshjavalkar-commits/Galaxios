@@ -20,6 +20,12 @@ enum ActiveEnergy {
         return max(expected, min(measured ?? 0, expected * 1.3))
     }
 
+    static func restingRate(_ records: [HealthRecord], profile: BodyProfile?) -> Double? {
+        restingRate(records, restingPerDay: profile.map {
+            restingPerDay(heightCm: $0.heightCm, weightKg: $0.weightKg, isMale: $0.isMale, age: $0.age)
+        })
+    }
+
     /// What was burned on top of rest. Nil when that's nothing worth keeping.
     static func active(total: Double, seconds: Double, restingRate: Double) -> Double? {
         guard seconds > 0 else { return nil }

@@ -392,3 +392,75 @@ final class WatchDetailsTests: XCTestCase {
         XCTAssertEqual(HealthExporter.device(WatchDetails(model: "Pixel Watch 5", maker: "Google")).manufacturer, "Google")
     }
 }
+
+/// The same day is in DailyActivityTest.kt: change it on both sides only.
+final class DailyActivityTests: XCTestCase {
+    private let midnight = 1_765_324_800
+
+    private func record(_ type: HealthType, _ minute: Int, _ value: Float, seconds: UInt16 = 300) -> HealthRecord {
+        HealthRecord(id: 1, type: type, start: UInt32(midnight + minute * 60), duration: seconds, value: value)
+    }
+
+    private func day(rate: Double? = 0.02) -> DailyActivity {
+        DailyActivity(
+            day: midnight..<(midnight + 86_400),
+            calories: [record(.calories, -5, 50), record(.calories, 0, 6), record(.calories, 480, 26), record(.calories, 600, 16)],
+            steps: [
+                record(.steps, -5, 600),
+                record(.steps, 480, 550),               // a brisk walk, 110 a minute
+                record(.steps, 600, 200),               // around the house: up, but no exercise
+                record(.steps, 660, 30),                // hardly
+                record(.steps, 720, 40, seconds: 20)    // fast, but too short to say
+            ],
+            // Two minutes of it are the walk's; the rest goes over the hour
+            workouts: [(start: midnight + 483 * 60, active: 60 * 60), (start: midnight - 7200, active: 1800)],
+            restingRate: rate
+        )
+    }
+
+    func testADay() {
+        let day = self.day()
+        XCTAssertEqual(day.move ?? 0, 30, accuracy: 0.001)
+        XCTAssertEqual(day.moveHours?[8] ?? 0, 20, accuracy: 0.001)
+        XCTAssertEqual(day.exercise, 63)
+        XCTAssertEqual(day.exerciseHours[8], 60)
+        XCTAssertEqual(day.exerciseHours[9], 3)
+        XCTAssertEqual(day.standHours.indices.filter { day.standHours[$0] }, [8, 9, 10])
+        XCTAssertEqual(day.stand, 3)
+    }
+
+    func testNothingToGoBy() {
+        XCTAssertNil(self.day(rate: nil).move)
+        XCTAssertEqual(self.day(rate: nil).exercise, 63)
+        let empty = DailyActivity(day: midnight..<(midnight + 86_400), calories: [], steps: [], workouts: [], restingRate: nil)
+        XCTAssertEqual(empty.exercise, 0)
+        XCTAssertEqual(empty.stand, 0)
+    }
+
+    func testTheDayClocksGoBack() {
+        let long = DailyActivity(
+            day: midnight..<(midnight + 90_000), calories: [], steps: [record(.steps, 24 * 60 + 30, 550)], workouts: [], restingRate: nil
+        )
+        XCTAssertEqual(long.standHours.count, 25)
+        XCTAssertEqual(long.exercise, 5)
+    }
+}
+
+final class EcgTraceTests: XCTestCase {
+    func testTraceIsKeptAndRemoved() throws {
+        var trace = Data()
+        for value in 0..<1000 { trace.append(contentsOf: [UInt8(value & 0xff), UInt8(value >> 8)]) }
+        let reading = try XCTUnwrap(WatchReading([
+            "id": "trace-test", "kind": "ecg", "at": 1_000_000.0, "hr": 60.0, "hz": 250.0, "trace": trace.base64EncodedString()
+        ]))
+        let pdf = try XCTUnwrap(EcgPDF.write(reading, name: nil))
+        XCTAssertEqual(EcgPDF.trace(pdf: pdf), (0..<1000).map { Int16($0) })
+        EcgPDF.remove(pdf)
+        XCTAssertNil(EcgPDF.trace(pdf: pdf))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: EcgPDF.folder.appending(path: pdf).path))
+    }
+
+    func testNegativeMicrovolts() {
+        XCTAssertEqual(EcgPDF.microvolts(Data([0xff, 0xff, 0x00, 0x80, 0x01])), [-1, .min])
+    }
+}

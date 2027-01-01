@@ -9,15 +9,36 @@ enum EcgPDF {
         return folder
     }
 
+    /// The traces themselves, for drawing them in the app.
+    private static var traces: URL {
+        let folder = URL.applicationSupportDirectory.appending(path: "ecg")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// Microvolts. Nil for an ECG from before the app kept them.
+    static func trace(pdf: String) -> [Int16]? {
+        (try? Data(contentsOf: traces.appending(path: pdf + ".trace"))).map(microvolts)
+    }
+
+    static func remove(_ pdf: String) {
+        try? FileManager.default.removeItem(at: folder.appending(path: pdf))
+        try? FileManager.default.removeItem(at: traces.appending(path: pdf + ".trace"))
+    }
+
+    static func microvolts(_ trace: Data) -> [Int16] {
+        let bytes = [UInt8](trace)
+        return stride(from: 0, to: bytes.count - 1, by: 2).map {
+            Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)
+        }
+    }
+
     private static let mm: CGFloat = 72 / 25.4
 
     /// Writes it and returns its name, or nil without a trace.
     static func write(_ reading: WatchReading, name: String?, source: String = "the Galaxy Watch's sensor with Galaxios Health") -> String? {
         guard let trace = reading.trace, trace.count > 1000 else { return nil }
-        let bytes = [UInt8](trace)
-        let microvolts: [Int16] = stride(from: 0, to: bytes.count - 1, by: 2).map {
-            Int16(bitPattern: UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8)
-        }
+        let microvolts = Self.microvolts(trace)
         let hz = reading.value("hz") ?? 250
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
@@ -30,6 +51,7 @@ enum EcgPDF {
         }
         do {
             try data.write(to: folder.appending(path: file), options: .atomic)
+            try? trace.write(to: traces.appending(path: file + ".trace"), options: .atomic)
             return file
         } catch {
             return nil

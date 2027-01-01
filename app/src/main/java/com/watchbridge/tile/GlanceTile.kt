@@ -38,6 +38,9 @@ abstract class GlanceTile : TileService() {
         const val RED = 0xFFFF453A.toInt()
         const val ORANGE = 0xFFFF9F0A.toInt()
         const val PINK = 0xFFFF375F.toInt()
+        const val EXERCISE = 0xFFA6F51A.toInt()
+        const val STAND = 0xFF1AE6ED.toInt()
+        private const val RING = 11f
 
         /** The same color, dark: behind a button's symbol, or the rest of a ring. */
         fun dark(color: Int): Int {
@@ -163,22 +166,29 @@ abstract class GlanceTile : TileService() {
         ).addContent(content).build()
 
     /** A ring along the edge of the screen, around [content]. */
-    protected fun ring(progress: Float, color: Int, content: LayoutElement, click: Clickable): LayoutElement {
+    protected fun ring(progress: Float, color: Int, content: LayoutElement, click: Clickable): LayoutElement =
+        rings(listOf(progress to color), content, click)
+
+    /** Rings inside each other, the first along the edge of the screen. */
+    protected fun rings(rings: List<Pair<Float, Int>>, content: LayoutElement, click: Clickable): LayoutElement {
         fun arc(length: Float, color: Int) = LayoutElementBuilders.Arc.Builder().setAnchorAngle(degrees(0f))
             .setAnchorType(LayoutElementBuilders.ARC_ANCHOR_START)
             .addContent(
-                LayoutElementBuilders.ArcLine.Builder().setLength(degrees(length)).setThickness(dp(11f))
+                LayoutElementBuilders.ArcLine.Builder().setLength(degrees(length)).setThickness(dp(RING))
                     .setColor(argb(color)).build()
             ).build()
-        return LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(expand())
-            .setModifiers(
-                ModifiersBuilders.Modifiers.Builder().setClickable(click)
-                    .setPadding(ModifiersBuilders.Padding.Builder().setAll(dp(5f)).build()).build()
-            )
-            .addContent(arc(360f, dark(color)))
-            .addContent(arc(360f * progress.coerceIn(0.01f, 1f), color))
-            .addContent(content)
-            .build()
+        return rings.foldRightIndexed(content) { index, (progress, color), inside ->
+            LayoutElementBuilders.Box.Builder().setWidth(expand()).setHeight(expand())
+                .setModifiers(
+                    ModifiersBuilders.Modifiers.Builder().setPadding(
+                        ModifiersBuilders.Padding.Builder().setAll(dp(if (index == 0) 5f else RING + 2f)).build()
+                    ).apply { if (index == 0) setClickable(click) }.build()
+                )
+                .addContent(arc(360f, dark(color)))
+                .addContent(arc(360f * progress.coerceIn(0.01f, 1f), color))
+                .addContent(inside)
+                .build()
+        }
     }
 
     private fun background(color: Int, corner: Float) = ModifiersBuilders.Background.Builder()

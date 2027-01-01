@@ -38,6 +38,7 @@ import com.watchbridge.R
 import com.watchbridge.ams.AmsMediaManager
 import com.watchbridge.ble.BondManager
 import com.watchbridge.ble.ConnectionStateMachine.State
+import com.watchbridge.health.ActivityGoals
 import com.watchbridge.health.HealthStore
 import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.Agenda
@@ -52,11 +53,14 @@ import com.watchbridge.ui.CameraRemoteActivity
 import com.watchbridge.ui.FindPhoneActivity
 import com.watchbridge.ui.GlanceActivity
 import com.watchbridge.ui.WorkoutActivity
+import com.watchbridge.ui.components.ActivityRings
 import com.watchbridge.ui.components.CapsuleButton
 import com.watchbridge.ui.components.CircleButton
+import com.watchbridge.ui.components.IconBadge
 import com.watchbridge.ui.components.NavigationRow
 import com.watchbridge.ui.components.Platter
 import com.watchbridge.ui.components.Ring
+import com.watchbridge.ui.components.RingValue
 import com.watchbridge.ui.components.Spinner
 import com.watchbridge.ui.components.WatchList
 import com.watchbridge.ui.theme.NumberStyle
@@ -64,6 +68,7 @@ import com.watchbridge.ui.theme.SystemColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * Like the Smart Stack of an Apple Watch: the iPhone, round buttons for what it can do, and
@@ -97,9 +102,9 @@ fun HomeScreen(
     val store = remember { HealthStore.get(context) }
     val revision by store.revision.collectAsState()
     val health by produceState(HealthSummary(), revision) {
-        value = withContext(Dispatchers.IO) { HealthSummary.read(store) }
+        value = withContext(Dispatchers.IO) { HealthSummary.read(context) }
     }
-    val goal by PhoneLink.stepGoal.collectAsState()
+    val goals by PhoneLink.activityGoals.collectAsState()
     fun open(activity: Class<*>) = context.startActivity(Intent(context, activity))
 
     val status = statusOf(state, usingAndroid)
@@ -156,7 +161,7 @@ fun HomeScreen(
             val verse by PhoneLink.verse.collectAsState()
             verse?.let { VerseCard(it) { onNavigateTo("verse") } }
         }
-        item { ActivityCard(health, goal, onNavigateToHealth) }
+        item { ActivityCard(health, goals, onNavigateToHealth) }
         item {
             Platter(
                 brush = Brush.linearGradient(listOf(Color(0xFF1F5C2E), Color(0xFF12351B))),
@@ -173,64 +178,19 @@ fun HomeScreen(
         }
 
         if (!usingAndroid) {
-            item {
-                val book = remember { com.watchbridge.classic.Phonebook.get(context) }
-                val calls by book.calls.collectAsState()
-                Platter(onClick = onNavigateToPhone) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_phone), null, Modifier.size(28.dp), tint = SystemColors.Green)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("Phone", style = MaterialTheme.typography.title3)
-                            val last = calls.firstOrNull()
-                            Detail(if (last != null) last.name.ifBlank { last.number } else "Contacts and calls")
-                        }
-                    }
-                }
-            }
-            item {
-                Platter(onClick = onNavigateToShare) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_swap), null, Modifier.size(28.dp), tint = SystemColors.Indigo)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("Share", style = MaterialTheme.typography.title3)
-                            Detail("Clipboard and files")
-                        }
-                    }
-                }
-            }
-            item {
-                Platter(onClick = { onNavigateTo("voice") }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_mic), null, Modifier.size(28.dp), tint = SystemColors.Orange)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("Voice", style = MaterialTheme.typography.title3)
-                            Detail("Reminders and memos")
-                        }
-                    }
-                }
-            }
-            item {
-                Platter(onClick = { onNavigateTo("shortcuts") }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_shortcuts), null, Modifier.size(28.dp), tint = SystemColors.Indigo)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("Shortcuts", style = MaterialTheme.typography.title3)
-                            Detail("Run them on the iPhone")
-                        }
-                    }
-                }
-            }
             // Samsung's health sensors, where Galaxios Health is installed (health/README.md)
-            if (hasHealthSensors) item {
-                Platter(onClick = { com.watchbridge.phone.HealthSensors.open(context) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_health), null, Modifier.size(28.dp), tint = SystemColors.Pink)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text("Measure", style = MaterialTheme.typography.title3)
-                            Detail("Heart, blood oxygen, stress, body")
-                        }
-                    }
-                }
+            if (hasHealthSensors) item { MeasureCard { com.watchbridge.phone.HealthSensors.open(context, it) } }
+            item {
+                AppPair(
+                    App("Phone", R.drawable.ic_phone, SystemColors.Green, onNavigateToPhone),
+                    App("Voice", R.drawable.ic_mic, SystemColors.Orange) { onNavigateTo("voice") }
+                )
+            }
+            item {
+                AppPair(
+                    App("Share", R.drawable.ic_swap, SystemColors.Blue, onNavigateToShare),
+                    App("Shortcuts", R.drawable.ic_shortcuts, SystemColors.Indigo) { onNavigateTo("shortcuts") }
+                )
             }
             item {
                 WeatherCard(weather, now) { context.startActivity(GlanceActivity.intent(context, calendar = false)) }
@@ -306,24 +266,49 @@ private fun Detail(text: String) = Text(
 )
 
 @Composable
-private fun ActivityCard(health: HealthSummary, goal: Int, onClick: () -> Unit) = Platter(onClick = onClick) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Ring(health.steps.toFloat() / goal, SystemColors.Pink, Modifier.size(50.dp), 8.dp) {
-            Icon(painterResource(R.drawable.ic_steps), null, Modifier.size(16.dp), tint = SystemColors.Pink)
-        }
-        Column(Modifier.padding(start = 12.dp)) {
-            Text("%,d".format(health.steps), style = NumberStyle.copy(fontSize = 21.sp), color = SystemColors.Pink)
-            Detail("of %,d steps".format(goal))
-            if (health.bpm != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_health), null, Modifier.size(12.dp), tint = SystemColors.Red)
-                Text(
-                    "${health.bpm} BPM", style = MaterialTheme.typography.caption1,
-                    modifier = Modifier.padding(start = 4.dp)
-                )
-            }
+private fun ActivityCard(health: HealthSummary, goals: ActivityGoals, onClick: () -> Unit) = Platter(onClick = onClick) {
+    val activity = health.activity
+    Row(
+        Modifier.clearAndSetSemantics {
+            contentDescription = "Activity. Move ${activity.move?.roundToInt() ?: 0} of ${goals.move} kilocalories, " +
+                "exercise ${activity.exercise} of ${goals.exercise} minutes, stand ${activity.stand} of ${goals.stand} hours"
+        },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ActivityRings(activity, goals, Modifier.size(66.dp), 7.5.dp)
+        Column(Modifier.padding(start = 11.dp)) {
+            RingValue(activity.move?.roundToInt()?.toString() ?: "--", goals.move, "KCAL", SystemColors.Pink, 16.sp)
+            RingValue(activity.exercise.toString(), goals.exercise, "MIN", SystemColors.Exercise, 16.sp)
+            RingValue(activity.stand.toString(), goals.stand, "HR", SystemColors.Stand, 16.sp)
         }
     }
 }
+
+/** Samsung's sensors: the three used most, or all of them. */
+@Composable
+private fun MeasureCard(open: (String?) -> Unit) = Platter(onClick = { open(null) }) {
+    Text("Measure", style = MaterialTheme.typography.title3)
+    Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        CircleButton(R.drawable.ic_health, "Heart", SystemColors.Red, 46.dp, showLabel = true) { open("heart") }
+        CircleButton(R.drawable.ic_ecg, "ECG", SystemColors.Pink, 46.dp, showLabel = true) { open("ecg") }
+        CircleButton(R.drawable.ic_oxygen, "Oxygen", SystemColors.Teal, 46.dp, showLabel = true) { open("oxygen") }
+    }
+}
+
+/** Two apps next to each other. */
+@Composable
+private fun AppPair(first: App, second: App) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (app in listOf(first, second)) Platter(Modifier.weight(1f), onClick = app.open) {
+            IconBadge(app.icon, app.color, 32.dp)
+            Text(
+                app.name, style = MaterialTheme.typography.button.copy(fontSize = 14.sp), maxLines = 1,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+
+private class App(val name: String, val icon: Int, val color: Color, val open: () -> Unit)
 
 @Composable
 private fun WeatherCard(weather: Weather?, now: Long, onClick: () -> Unit) {

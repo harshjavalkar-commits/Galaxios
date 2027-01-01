@@ -66,6 +66,16 @@ struct BatteryRing: View {
 extension Color {
     /// The move ring of the Fitness app, also on the watch.
     static let move = Color(red: 1, green: 0.216, blue: 0.373)
+    /// The other two rings. Darker on white, where the real ones can't be read.
+    static let exercise = ring(dark: (0.65, 0.96, 0.1), light: (0.3, 0.68, 0.05))
+    static let stand = ring(dark: (0.1, 0.9, 0.93), light: (0, 0.64, 0.72))
+
+    private static func ring(dark: (CGFloat, CGFloat, CGFloat), light: (CGFloat, CGFloat, CGFloat)) -> Color {
+        Color(UIColor {
+            let (red, green, blue) = $0.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: red, green: green, blue: blue, alpha: 1)
+        })
+    }
 }
 
 /// How much of something is done, with room for a symbol inside.

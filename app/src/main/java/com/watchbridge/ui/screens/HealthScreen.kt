@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,30 +17,33 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.wear.compose.material.Icon
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.Text
 import com.watchbridge.R
+import com.watchbridge.health.ActivityGoals
+import com.watchbridge.health.DailyActivity
 import com.watchbridge.health.HealthGattServer
 import com.watchbridge.health.HealthRecorder
 import com.watchbridge.health.HealthStore
 import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.ui.components.ActivityRings
 import com.watchbridge.ui.components.Footnote
 import com.watchbridge.ui.components.MetricCard
 import com.watchbridge.ui.components.NavigationRow
-import com.watchbridge.ui.components.Ring
+import com.watchbridge.ui.components.Platter
+import com.watchbridge.ui.components.RingValue
 import com.watchbridge.ui.components.SwitchRow
 import com.watchbridge.ui.components.WatchList
-import com.watchbridge.ui.theme.NumberStyle
 import com.watchbridge.ui.theme.SystemColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private fun ago(seconds: Long): String = DateUtils.getRelativeTimeSpanString(
     seconds * 1000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS
@@ -52,11 +56,12 @@ fun HealthScreen() {
     val store = remember { HealthStore.get(context) }
     val revision by store.revision.collectAsState()
     val health by produceState(HealthSummary(), revision) {
-        value = withContext(Dispatchers.IO) { HealthSummary.read(store) }
+        value = withContext(Dispatchers.IO) { HealthSummary.read(context) }
     }
     val problem by HealthRecorder.problem.collectAsState()
     val units by PhoneLink.units.collectAsState()
     val goal by PhoneLink.stepGoal.collectAsState()
+    val goals by PhoneLink.activityGoals.collectAsState()
     var enabled by remember { mutableStateOf(HealthRecorder.isEnabled(context)) }
 
     fun backgroundGranted() =
@@ -86,7 +91,15 @@ fun HealthScreen() {
 
     WatchList(if (enabled) null else "Health", SystemColors.Pink) {
         if (enabled) {
-            item { StepRing(health.steps, goal) }
+            item { Rings(health.activity, goals) }
+            if (health.activity.move == null) item {
+                Footnote("Move needs your height and weight: set Body Profile in the iPhone app.")
+            }
+            item {
+                MetricCard(
+                    "Steps", R.drawable.ic_steps, SystemColors.Pink, "%,d".format(health.steps), "of %,d".format(goal)
+                )
+            }
             item {
                 MetricCard(
                     "Heart Rate", R.drawable.ic_health, SystemColors.Red, health.bpm?.toString() ?: "--", "BPM",
@@ -135,18 +148,23 @@ fun HealthScreen() {
     }
 }
 
+/** The three rings, and below them what each stands at, as in the Activity app. */
 @Composable
-private fun StepRing(steps: Int, goal: Int) {
-    Ring(
-        steps.toFloat() / goal, SystemColors.Pink, Modifier.padding(top = 4.dp, bottom = 6.dp).size(124.dp), 15.dp
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(R.drawable.ic_steps), null, Modifier.size(16.dp), tint = SystemColors.Pink)
-            Text("%,d".format(steps), style = NumberStyle.copy(fontSize = 23.sp))
-            Text(
-                if (steps >= goal) "Goal reached" else "of %,d".format(goal),
-                style = MaterialTheme.typography.caption3, color = MaterialTheme.colors.onSurfaceVariant
-            )
+private fun Rings(activity: DailyActivity, goals: ActivityGoals) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        ActivityRings(activity, goals, Modifier.padding(top = 2.dp, bottom = 10.dp).size(132.dp), 15.dp)
+        Platter {
+            Goal("Move", activity.move?.roundToInt()?.toString() ?: "--", goals.move, "KCAL", SystemColors.Pink)
+            Goal("Exercise", activity.exercise.toString(), goals.exercise, "MIN", SystemColors.Exercise)
+            Goal("Stand", activity.stand.toString(), goals.stand, "HR", SystemColors.Stand)
         }
+    }
+}
+
+@Composable
+private fun Goal(name: String, value: String, goal: Int, unit: String, color: Color) {
+    Column(Modifier.padding(vertical = 2.dp)) {
+        Text(name, style = MaterialTheme.typography.caption1)
+        RingValue(value, goal, unit, color, 21.sp)
     }
 }

@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import com.watchbridge.complication.Complications
+import com.watchbridge.health.ActivityGoals
 import com.watchbridge.health.HealthGattServer
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.tile.ActivityTileService
@@ -49,6 +50,9 @@ object PhoneLink {
     private const val KEY_UNITS = "units"
     private const val KEY_STEP_GOAL = "step_goal"
     private const val DEFAULT_STEP_GOAL = 8000
+    private const val KEY_MOVE_GOAL = "move_goal"
+    private const val KEY_EXERCISE_GOAL = "exercise_goal"
+    private const val KEY_STAND_GOAL = "stand_goal"
     private const val LARGEST_MESSAGE = Sharing.LARGEST_FILE + 64 * 1024
     private const val LARGE_MESSAGE_PIECES = 40
 
@@ -90,6 +94,10 @@ object PhoneLink {
     private val _stepGoal = MutableStateFlow(DEFAULT_STEP_GOAL)
     /** Steps a day, as set on the iPhone. */
     val stepGoal: StateFlow<Int> = _stepGoal.asStateFlow()
+
+    private val _activityGoals = MutableStateFlow(ActivityGoals())
+    /** Of the three rings, as set on the iPhone. */
+    val activityGoals: StateFlow<ActivityGoals> = _activityGoals.asStateFlow()
 
     private val _phoneRinging = MutableStateFlow(false)
     val phoneRinging: StateFlow<Boolean> = _phoneRinging.asStateFlow()
@@ -134,6 +142,12 @@ object PhoneLink {
         app = context.applicationContext
         _maxHeartRate.value = prefs.getInt(KEY_MAX_HEART_RATE, DEFAULT_MAX_HEART_RATE)
         _stepGoal.value = prefs.getInt(KEY_STEP_GOAL, DEFAULT_STEP_GOAL)
+        _activityGoals.value = ActivityGoals().let {
+            ActivityGoals(
+                prefs.getInt(KEY_MOVE_GOAL, it.move), prefs.getInt(KEY_EXERCISE_GOAL, it.exercise),
+                prefs.getInt(KEY_STAND_GOAL, it.stand)
+            )
+        }
         _units.value = Units.of(prefs.getString(KEY_UNITS, null)) ?: Units.default(app)
         _weather.value = saved(KEY_WEATHER, Weather::parse)
         _agenda.value = saved(KEY_AGENDA, Agenda::parse)
@@ -396,8 +410,17 @@ object PhoneLink {
                 json.optInt("goal").takeIf { it in 500..100_000 }?.let {
                     _stepGoal.value = it
                     prefs.edit().putInt(KEY_STEP_GOAL, it).apply()
-                    ActivityTileService.requestUpdate(app)
                     Complications.updateHealth(app)
+                }
+                // An older iPhone app doesn't say: keep what there is
+                val old = _activityGoals.value
+                _activityGoals.value = ActivityGoals(
+                    json.optInt("move").takeIf { it in 10..5000 } ?: old.move,
+                    json.optInt("exercise").takeIf { it in 1..600 } ?: old.exercise,
+                    json.optInt("stand").takeIf { it in 1..24 } ?: old.stand
+                ).also {
+                    prefs.edit().putInt(KEY_MOVE_GOAL, it.move).putInt(KEY_EXERCISE_GOAL, it.exercise)
+                        .putInt(KEY_STAND_GOAL, it.stand).apply()
                 }
                 // A newly installed iPhone app has none of them: send them all again
                 if (json.optBoolean("fresh")) {
@@ -410,6 +433,7 @@ object PhoneLink {
                     _profile.value = Profile.parse(p)
                     prefs.edit().putString(KEY_PROFILE, p.toString()).apply()
                 }
+                ActivityTileService.requestUpdate(app)
                 sendState()
                 sendWorkouts()
                 sendReadings()

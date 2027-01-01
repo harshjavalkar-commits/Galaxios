@@ -129,8 +129,11 @@ struct ControlsView: View {
                     Stepper(value: $companion.stepGoal, in: 1000...50_000, step: 500) {
                         LabeledContent("Daily Steps", value: companion.stepGoal.formatted())
                     }
+                    ActivityGoalSteppers()
                 } header: {
-                    Text("Goal")
+                    Text("Goals")
+                } footer: {
+                    Text("Also for the rings on the watch.")
                 }
 
                 Section {

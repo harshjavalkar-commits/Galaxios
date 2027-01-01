@@ -240,6 +240,12 @@ final class WatchReadings: ObservableObject {
     private static let kept = 600
 
     init() {
+        #if DEBUG
+        if Demo.isOn {
+            history = Demo.readings
+            return
+        }
+        #endif
         if let data = UserDefaults.standard.data(forKey: Self.key),
            let saved = try? JSONDecoder().decode([WatchReading].self, from: data) {
             history = saved.sorted { $0.date > $1.date }
@@ -276,6 +282,6 @@ final class WatchReadings: ObservableObject {
         if let data = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }
-        if let pdf = reading.pdf { try? FileManager.default.removeItem(at: EcgPDF.folder.appending(path: pdf)) }
+        if let pdf = reading.pdf { EcgPDF.remove(pdf) }
     }
 }

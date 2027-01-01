@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct HomeView: View {
     @EnvironmentObject private var link: WatchLink
+    @EnvironmentObject private var companion: Companion
 
     var body: some View {
         NavigationStack {
@@ -16,12 +17,13 @@ struct HomeView: View {
                     Text("Today")
                         .font(.title2.bold())
                         .padding(.top, 8)
-                    ActivityCard()
+                    ActivityCard(library: companion.library)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible())], spacing: 12) {
                         NavigationLink(value: Metric.heartRate) { MetricCard(metric: .heartRate) }
                         NavigationLink(value: Metric.heartRate) { RestingCard() }
                         NavigationLink(value: Metric.sleep) { MetricCard(metric: .sleep) }
                         NavigationLink(value: Metric.energy) { MetricCard(metric: .energy) }
+                        ReadingCards(readings: companion.readings)
                     }
                     .buttonStyle(.plain)
                     HealthCard(health: link.health)
@@ -144,54 +146,101 @@ private struct ConnectCard: View {
     }
 }
 
-/// Today's movement: the ring closes when the step goal is reached.
+/// Today's movement: the three rings, then what they come from.
 private struct ActivityCard: View {
     @EnvironmentObject private var link: WatchLink
     @EnvironmentObject private var companion: Companion
+    @ObservedObject var library: WorkoutLibrary
 
     var body: some View {
-        let steps = link.archive.today(.steps) ?? 0
-        let progress = steps / Double(max(companion.stepGoal, 1))
-        HStack(spacing: 20) {
-            ProgressRing(progress: progress, lineWidth: 13) {
-                Image(systemName: "figure.walk").font(.title2.weight(.semibold)).foregroundStyle(Color.move)
+        let today = DailyActivity.days(
+            1, archive: link.archive, workouts: library.workouts, profile: companion.bodyProfile
+        )[0].activity
+        let goals = companion.activityGoals
+        VStack(spacing: 14) {
+            NavigationLink { ActivityView(library: library) } label: {
+                HStack(spacing: 20) {
+                    ActivityRings(today, goals: goals, lineWidth: 14)
+                        .frame(width: 124, height: 124)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ring("Move", today.move.map { Int($0.rounded()).formatted() } ?? "--", goals.move, "KCAL", .move)
+                        ring("Exercise", today.exercise.formatted(), goals.exercise, "MIN", .exercise)
+                        ring("Stand", today.stand.formatted(), goals.stand, "HR", .stand)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+                .contentShape(Rectangle())
             }
-            .frame(width: 112, height: 112)
-            .animation(.smooth, value: progress)
-            VStack(alignment: .leading, spacing: 10) {
-                row(.steps, detail: "/\(companion.stepGoal.formatted())")
-                row(.distance, detail: Metric.distance.unit)
-                row(.floors, detail: nil)
+            Divider()
+            HStack(spacing: 0) {
+                total(.steps)
+                total(.distance)
+                total(.floors)
             }
-            Spacer(minLength: 0)
         }
+        .buttonStyle(.plain)
         .card()
     }
 
-    private func row(_ metric: Metric, detail: String?) -> some View {
-        NavigationLink(value: metric) {
-            HStack {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(metric.title).font(.caption).foregroundStyle(.secondary)
-                    HStack(alignment: .firstTextBaseline, spacing: 2) {
-                        Text(link.archive.today(metric).map(metric.text) ?? "--")
-                            .font(.system(.title3, design: .rounded, weight: .semibold))
-                            .foregroundStyle(metric == .steps ? Color.move : .primary)
-                            .contentTransition(.numericText())
-                        if let detail {
-                            Text(detail).font(.system(.footnote, design: .rounded, weight: .medium))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+    private func ring(_ title: String, _ value: String, _ goal: Int, _ unit: String, _ color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.subheadline)
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text("\(value)/\(goal.formatted())").font(.system(.title3, design: .rounded, weight: .semibold))
+                    .contentTransition(.numericText())
+                Text(unit).font(.system(.footnote, design: .rounded, weight: .semibold))
             }
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func total(_ metric: Metric) -> some View {
+        NavigationLink(value: metric) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(metric == .floors ? "Flights" : metric.title).font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(link.archive.today(metric).map(metric.text) ?? "--")
+                        .font(.system(.title3, design: .rounded, weight: .semibold))
+                        .contentTransition(.numericText())
+                    if metric == .distance {
+                        Text(metric.unit).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What Samsung's sensors measured last. Only with Galaxios Health on the watch.
+private struct ReadingCards: View {
+    @EnvironmentObject private var companion: Companion
+    @ObservedObject var readings: WatchReadings
+
+    var body: some View {
+        if companion.hasHealthApp || readings.latest[.ecg] != nil {
+            NavigationLink { EcgView(readings: readings) } label: { card(.ecg, "BPM") }
+        }
+        if companion.hasHealthApp || readings.latest[.oxygen] != nil {
+            NavigationLink { ReadingHistoryView(kind: .oxygen, readings: readings) } label: { card(.oxygen, "%") }
+        }
+    }
+
+    private func card(_ kind: WatchReading.Kind, _ unit: String) -> some View {
+        let latest = readings.latest[kind]
+        return ValueCard(
+            title: kind.title, symbol: kind.symbol, color: kind.color,
+            value: latest?.number.map { Int($0.rounded()).formatted() }, unit: unit,
+            caption: latest?.date.formatted(.relative(presentation: .named)) ?? "Not measured yet"
+        )
     }
 }
 

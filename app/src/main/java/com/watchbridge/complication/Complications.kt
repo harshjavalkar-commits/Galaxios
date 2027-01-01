@@ -87,7 +87,7 @@ class PhoneBatteryComplication : PhoneComplication() {
 class StepsComplication : PhoneComplication() {
     override fun data(type: ComplicationType): ComplicationData? {
         if (!HealthRecorder.isEnabled(this)) return null
-        return steps(type, HealthSummary.read(HealthStore.get(this)).steps, PhoneLink.stepGoal.value)
+        return steps(type, HealthSummary.read(this).steps, PhoneLink.stepGoal.value)
     }
 
     override fun getPreviewData(type: ComplicationType) = steps(type, 6240, 8000)

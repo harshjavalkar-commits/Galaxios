@@ -25,7 +25,7 @@ struct MeasureView: View {
                 Section { NavigationLink { ReadingHistoryView(kind: .sweat, readings: readings) } label: { summary(.sweat) } }
             }
             Section {} footer: {
-                Text("Measured with Samsung's sensors by Galaxios Health on the watch, and saved to Health, except skin temperature and sweat loss, which Health has no place for, and ECGs, which it takes only from Apple Watch: those are PDFs in Files › Galaxios › ECG. Stress is Galaxios's own estimate from heart rate variability. For fitness, not for medical use.")
+                Text("Measured with Samsung's sensors by Galaxios Health on the watch, and saved to Health, except skin temperature and sweat loss, which Health has no place for, and ECGs, which it takes only from Apple Watch: those are here under ECG, and as PDFs in Files › Galaxios › ECG. Stress is Galaxios's own estimate from heart rate variability. For fitness, not for medical use.")
             }
         }
         .navigationTitle("Measure")
@@ -36,6 +36,8 @@ struct MeasureView: View {
             NavigationLink {
                 if kind == .body {
                     BodyHistoryView(readings: readings)
+                } else if kind == .ecg {
+                    EcgView(readings: readings)
                 } else {
                     ReadingHistoryView(kind: kind, readings: readings)
                 }

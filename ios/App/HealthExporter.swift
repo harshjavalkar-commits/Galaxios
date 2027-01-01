@@ -121,9 +121,7 @@ final class HealthExporter: ObservableObject {
 
     /// Kilocalories a second at rest, for taking them off the watch's.
     private static func restingRate(_ records: [HealthRecord]) -> Double? {
-        ActiveEnergy.restingRate(records, restingPerDay: BodyProfile.load().map {
-            ActiveEnergy.restingPerDay(heightCm: $0.heightCm, weightKg: $0.weightKg, isMale: $0.isMale, age: $0.age)
-        })
+        ActiveEnergy.restingRate(records, profile: BodyProfile.load())
     }
 
     /// With a cursor of its own: it came later than the others, and starts with the day it's allowed.

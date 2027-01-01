@@ -1,7 +1,7 @@
 #if DEBUG
 import SwiftUI
 
-/// Example data for screenshots: start the app with `-demo home`, `steps`, `heart`, `details`,
+/// Example data for screenshots: start the app with `-demo home`, `activity`, `steps`, `heart`, `ecg`, `details`,
 /// `workouts`, `workout`, `graphs`, `records`, `routes`, `watch`, `settings`, `widget`
 /// or `welcome`. Debug builds only.
 enum Demo {
@@ -21,6 +21,8 @@ enum Demo {
         switch argument {
         case "steps": AnyView(NavigationStack { MetricView(metric: .steps) })
         case "heart": AnyView(NavigationStack { MetricView(metric: .heartRate) })
+        case "activity": AnyView(NavigationStack { ActivityView(library: Companion.shared.library) })
+        case "ecg": AnyView(NavigationStack { EcgView(readings: Companion.shared.readings) })
         case "details": AnyView(NavigationStack { WatchDetailsView() })
         case "workouts": AnyView(WorkoutsView())
         case "workout": AnyView(NavigationStack { WorkoutView(workout: workouts[0], library: Companion.shared.library) })
@@ -34,6 +36,30 @@ enum Demo {
         case "welcome": AnyView(WelcomeView {})
         default: nil
         }
+    }
+
+    /// An ECG of a made-up heart at 64 BPM, and a blood oxygen reading.
+    static var readings: [WatchReading] {
+        let hz = 250.0
+        func bump(_ t: Double, _ at: Double, _ width: Double, _ height: Double) -> Double {
+            height * exp(-pow((t - at) / width, 2))
+        }
+        var trace = Data()
+        for index in 0..<Int(30 * hz) {
+            let t = (Double(index) / hz).truncatingRemainder(dividingBy: 60.0 / 64)
+            let microvolts = bump(t, 0.18, 0.025, 110) + bump(t, 0.315, 0.008, -120) + bump(t, 0.34, 0.011, 1050)
+                + bump(t, 0.367, 0.009, -240) + bump(t, 0.59, 0.045, 260)
+            let bits = UInt16(bitPattern: Int16(microvolts))
+            trace.append(contentsOf: [UInt8(bits & 0xff), UInt8(bits >> 8)])
+        }
+        let now = Date.now.timeIntervalSince1970
+        var ecg = WatchReading([
+            "id": "demo-ecg", "kind": "ecg", "at": now - 5400, "hr": 64.0, "rhythm": 1.0, "regularity": 96.0, "hz": hz,
+            "trace": trace.base64EncodedString()
+        ])!
+        ecg.pdf = EcgPDF.write(ecg, name: nil)
+        let oxygen = WatchReading(["id": "demo-oxygen", "kind": "oxygen", "at": now - 7200, "spo2": 97.0, "hr": 62.0])!
+        return [ecg, oxygen]
     }
 
     /// The Home Screen widgets at their real size.

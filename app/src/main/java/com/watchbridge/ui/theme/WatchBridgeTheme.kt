@@ -26,6 +26,9 @@ object SystemColors {
     val Pink = Color(0xFFFF375F)
     val Indigo = Color(0xFF5E5CE6)
     val Teal = Color(0xFF40C8E0)
+    /** The rings of Activity; the third one, Move, is pink. */
+    val Exercise = Color(0xFFA6F51A)
+    val Stand = Color(0xFF1AE6ED)
     val Gray = Color(0xFF8E8E93)
     /** A list row or card: lighter than what is behind it, whatever its color. */
     val Platter = Color(0x26FFFFFF)

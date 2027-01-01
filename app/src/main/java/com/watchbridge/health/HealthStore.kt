@@ -22,6 +22,8 @@ class HealthStore private constructor(context: Context) :
         private const val KEY_ACKED_ID = "acked_id"
         private const val KEY_ACKED_AT = "acked_at"
         private const val KEEP_S = 30 * 24 * 3600L
+        /** It hardly changes, and working it out reads a month of records. */
+        private const val RESTING_RATE_MS = 3600_000L
 
         @Volatile
         private var instance: HealthStore? = null
@@ -108,6 +110,29 @@ class HealthStore private constructor(context: Context) :
 
     fun total(type: HealthType, since: Long): Double =
         number("SELECT SUM(value) FROM records WHERE type = ${type.code} AND start >= $since")
+
+    /** Of one type, started since then, oldest first. */
+    fun since(type: HealthType, since: Long): List<HealthRecord> = readableDatabase.rawQuery(
+        "SELECT start, end, value FROM records WHERE type = ${type.code} AND start >= $since ORDER BY start", null
+    ).use {
+        buildList { while (it.moveToNext()) add(HealthRecord(type, it.getLong(0), it.getLong(1), it.getDouble(2))) }
+    }
+
+    /** Kilocalories a second in the quietest tenth of the last month: at rest. Null with too little to say. */
+    @Synchronized
+    fun measuredRestingRate(): Double? {
+        val now = System.currentTimeMillis()
+        if (now - restingRateAt < RESTING_RATE_MS) return restingRate
+        val from = "FROM records WHERE type = ${HealthType.CALORIES.code} AND end - start >= 60 AND value > 0"
+        val count = number("SELECT COUNT(*) $from").toInt()
+        restingRate = if (count < 50) null
+        else number("SELECT value / (end - start) AS rate $from ORDER BY rate LIMIT 1 OFFSET ${count / 10}")
+        restingRateAt = now
+        return restingRate
+    }
+
+    private var restingRate: Double? = null
+    private var restingRateAt = 0L
 
     /** Time asleep in sleeps that ended after [since], in seconds. */
     fun sleptSeconds(since: Long): Long =
