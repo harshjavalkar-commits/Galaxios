@@ -28,8 +28,10 @@ import com.samsung.android.service.health.tracking.data.ValueKey
 import com.watchbridge.R
 import com.watchbridge.health.Sensors.Companion.round1
 import com.watchbridge.health.Sensors.Companion.value
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -135,12 +137,15 @@ object Night {
     )
 }
 
-/** Restarts and clock changes: the night's alarms again. */
+/** Restarts and clock changes: the alarms again. */
 class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED -> Night.schedule(context)
+            Intent.ACTION_TIMEZONE_CHANGED -> {
+                Night.schedule(context)
+                Checks.schedule(context)
+            }
         }
     }
 }
@@ -159,6 +164,11 @@ class TrackingReceiver : BroadcastReceiver() {
                 ))
             }
             ACTION_ASK_NIGHT -> Night.announce(context)
+            TrackingService.START_CHECK -> {
+                Checks.schedule(context)
+                if (Checks.isOn(context)) TrackingService.command(context, TrackingService.START_CHECK)
+            }
+            ACTION_WORKOUT -> Checks.setWorkout(context, intent.getBooleanExtra("on", false))
             TrackingService.START_RUN -> TrackingService.command(context, TrackingService.START_RUN) {
                 putExtra("workout", intent.getLongExtra("workout", 0))
             }
@@ -169,6 +179,7 @@ class TrackingReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_SET_NIGHT = "com.watchbridge.health.SET_NIGHT"
         const val ACTION_ASK_NIGHT = "com.watchbridge.health.ASK_NIGHT"
+        const val ACTION_WORKOUT = "com.watchbridge.health.WORKOUT"
     }
 }
 
@@ -181,6 +192,7 @@ class TrackingService : Service() {
     private lateinit var sensors: Sensors
     private var night: NightSession? = null
     private var run: RunSession? = null
+    private var check: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -195,7 +207,8 @@ class TrackingService : Service() {
         when (action) {
             START_NIGHT -> if (night == null && Night.active(this).on) {
                 foreground()
-                night = NightSession(this, sensors).also { scope.launch { it.start() } }
+                val checking = endCheck()
+                night = NightSession(this, sensors).also { scope.launch { checking?.join(); it.start() } }
             }
             STOP_NIGHT -> night?.let { session ->
                 night = null
@@ -206,7 +219,9 @@ class TrackingService : Service() {
             }
             START_RUN -> if (run == null) {
                 foreground()
-                run = RunSession(this, sensors, intent!!.getLongExtra("workout", 0)).also { scope.launch { it.start() } }
+                val checking = endCheck()
+                run = RunSession(this, sensors, intent!!.getLongExtra("workout", 0))
+                    .also { scope.launch { checking?.join(); it.start() } }
             }
             STOP_RUN -> run?.let { session ->
                 run = null
@@ -215,13 +230,36 @@ class TrackingService : Service() {
                     stopIfIdle()
                 }
             }
+            // The night measures the same by itself
+            START_CHECK -> {
+                foreground()
+                if (night == null && run == null && check == null) check = scope.launch {
+                    val me = coroutineContext[Job]
+                    try {
+                        Checks.run(this@TrackingService, sensors)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "The check failed", e)
+                    } finally {
+                        if (check === me) check = null
+                        stopIfIdle()
+                    }
+                }
+            }
+            STOP_CHECK -> endCheck()
         }
         stopIfIdle()
         return START_STICKY
     }
 
+    private fun endCheck(): Job? = check?.also {
+        check = null
+        it.cancel()
+    }
+
     private fun stopIfIdle() {
-        if (night == null && run == null) {
+        if (night == null && run == null && check == null) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -243,7 +281,7 @@ class TrackingService : Service() {
         val text = listOfNotNull(
             "Overnight HRV and temperature".takeIf { night != null || Night.isNow(Night.settings(this)) },
             "Sweat loss".takeIf { run != null }
-        ).joinToString(", ").ifEmpty { "Measuring" }
+        ).joinToString(", ").ifEmpty { "Automatic check" }
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_health)
             .setContentTitle("Galaxios Health")
@@ -258,12 +296,14 @@ class TrackingService : Service() {
         const val STOP_NIGHT = "com.watchbridge.health.STOP_NIGHT"
         const val START_RUN = "com.watchbridge.health.START_RUN"
         const val STOP_RUN = "com.watchbridge.health.STOP_RUN"
+        const val START_CHECK = "com.watchbridge.health.START_CHECK"
+        const val STOP_CHECK = "com.watchbridge.health.STOP_CHECK"
         private const val CHANNEL = "tracking"
         private const val ID = 4401
 
         fun command(context: Context, action: String, extras: Intent.() -> Unit = {}) {
             val intent = Intent(context, TrackingService::class.java).setAction(action).apply(extras)
-            val starts = action == START_NIGHT || action == START_RUN
+            val starts = action == START_NIGHT || action == START_RUN || action == START_CHECK
             if (starts && !Consent.given(context)) {
                 Log.i(TAG, "Not agreed to yet: nothing is tracked")
                 return

@@ -40,6 +40,7 @@ object Consent {
         // Overnight tracking may have been waiting for this
         Night.schedule(context)
         Night.announce(context)
+        Checks.schedule(context)
     }
 
     /** Stops everything, and deletes what this app keeps on the watch. */
@@ -48,6 +49,7 @@ object Consent {
         context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().clear().apply()
         Night.set(context, Night.settings(context).copy(on = false))
         TrackingService.command(context, TrackingService.STOP_RUN)
+        Checks.clear(context)
         val language = MeasureActivity.savedLanguage(context)
         context.getSharedPreferences("health", MODE_PRIVATE).edit().clear().apply()
         MeasureActivity.saveLanguage(context, language)

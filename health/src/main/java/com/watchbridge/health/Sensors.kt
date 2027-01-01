@@ -123,8 +123,10 @@ class Sensors(private val context: Context) {
         }.onFailure { Log.w(TAG, "No $type tracker", it) }.getOrNull()
     }
 
-    /** [length] in seconds, for breathing. */
-    fun measure(kind: Kind, profile: Profile?, length: Int = kind.seconds): Flow<Measuring> = callbackFlow {
+    /** [length] in seconds, for breathing. [background]: with the screen off. */
+    fun measure(
+        kind: Kind, profile: Profile?, length: Int = kind.seconds, background: Boolean = false
+    ): Flow<Measuring> = callbackFlow {
         val started = System.currentTimeMillis()
         // The pulse takes 5 to 20 seconds to lock on: HRV's minute counts from then
         var locked = 0L
@@ -384,6 +386,7 @@ class Sensors(private val context: Context) {
 
         // The clock: progress, and the end of the measurements that run for a set time
         launch {
+            var flushed = started
             while (true) {
                 delay(
                     when (kind) {
@@ -393,6 +396,11 @@ class Sensors(private val context: Context) {
                     }
                 )
                 val elapsed = (System.currentTimeMillis() - started) / 1000
+                // With the screen off the watch saves the pulse up for minutes, unless asked
+                if (background && type == HealthTrackerType.HEART_RATE_CONTINUOUS && System.currentTimeMillis() - flushed >= 8_000) {
+                    flushed = System.currentTimeMillis()
+                    runCatching { tracker.flush() }
+                }
                 when {
                     // One value every 5 seconds: the second is steadier than the first
                     kind == Kind.SKIN && (temperatures.size >= 2 || temperatures.size == 1 && elapsed >= 12) -> {

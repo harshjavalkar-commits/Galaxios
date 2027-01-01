@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.os.VibrationEffect
@@ -70,6 +71,10 @@ class MeasureActivity : ComponentActivity() {
     /** For breathing, when the iPhone chose. */
     private var minutes = 0
     private val askSensors = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** For automatic checks: alerts, steps, then the sensors with the screen off, which Android wants asked last. */
+    private val askChecks = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (Build.VERSION.SDK_INT >= 33) askSensors.launch(Manifest.permission.BODY_SENSORS_BACKGROUND)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +131,12 @@ class MeasureActivity : ComponentActivity() {
                                 EcgQuickTileService.requestUpdate(this)
                             },
                             onPrivacy = { privacy = true },
+                            onChecks = {
+                                askChecks.launch(buildList {
+                                    add(Manifest.permission.ACTIVITY_RECOGNITION)
+                                    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+                                }.toTypedArray())
+                            },
                             onStart = {
                                 bodyMode = null
                                 ecgMode = null
@@ -203,6 +214,17 @@ class MeasureActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         read(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Checks.screenOpen = true
+        TrackingService.command(this, TrackingService.STOP_CHECK)
+    }
+
+    override fun onStop() {
+        Checks.screenOpen = false
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -391,14 +413,30 @@ private fun Menu(
     isChinese: Boolean,
     onToggleLanguage: (Boolean) -> Unit,
     onPrivacy: () -> Unit,
+    onChecks: () -> Unit,
     onStart: (Kind) -> Unit
 ) {
     val context = LocalContext.current
     var night by remember { mutableStateOf(Night.settings(context)) }
+    var checks by remember { mutableStateOf(Checks.isOn(context)) }
+    var every by remember { mutableIntStateOf(Checks.minutes(context)) }
     WatchList("Health") {
         Kind.entries.filter { it.onDemand }.forEach { kind ->
             item { CapsuleButton(kind.title, kind.color()) { onStart(kind) } }
             last[kind]?.let { item { Footnote(stringResource(R.string.measure_last_fmt, it)) } }
+        }
+        item {
+            SwitchRow("Automatic Checks", checks, "Heart, stress, oxygen, temperature; alerts when something's off") { on ->
+                checks = on
+                Checks.set(context, on)
+                if (on) onChecks()
+            }
+        }
+        if (checks) item {
+            CapsuleButton("Every $every min", null) {
+                every = Checks.INTERVALS.let { it[(it.indexOf(every) + 1) % it.size] }
+                Checks.set(context, true, every)
+            }
         }
         item {
             SwitchRow(
@@ -420,7 +458,7 @@ private fun Menu(
         }
         item { CapsuleButton(stringResource(R.string.privacy_title), null, onClick = onPrivacy) }
         item {
-            Footnote("Readings go to your iPhone's Health through Galaxios. Overnight tracking uses more battery; set its hours on the iPhone. Stress is Galaxios's own estimate from your heart rate variability. For fitness, not for medical use.")
+            Footnote("Readings go to your iPhone's Health through Galaxios. Automatic checks and overnight tracking use more battery; set the night's hours on the iPhone. Stress is Galaxios's own estimate from your heart rate variability. For fitness, not for medical use.")
         }
     }
 }

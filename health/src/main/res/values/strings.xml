@@ -123,7 +123,7 @@
     <string name="consent_title">Your Health Data</string>
     <string name="consent_intro">Before Galaxios Health measures anything, this is what it uses and where it goes.</string>
     <string name="consent_what_title">What It Measures</string>
-    <string name="consent_what">Heart rate, blood oxygen, skin temperature, stress and HRV, body composition and ECG: only when you start a measurement.\n\nHRV and temperature overnight: only if you turn it on.\n\nSweat loss: while you record a run in Galaxios.</string>
+    <string name="consent_what">Heart rate, blood oxygen, skin temperature, stress and HRV, body composition and ECG: only when you start a measurement.\n\nHeart rate, stress, skin temperature and blood oxygen by themselves, and HRV and temperature overnight: only if you turn them on.\n\nSweat loss: while you record a run in Galaxios.</string>
     <string name="consent_where_title">Where It Goes</string>
     <string name="consent_where">To Galaxios on this watch, and from there to your own iPhone over Bluetooth. The iPhone saves it to Apple Health if you allow that.\n\nThere is no account and no server. The developer never gets your data, and it isn\'t sold or used for ads.</string>
     <string name="consent_choice_title">Your Choice</string>
@@ -136,5 +136,5 @@
     <string name="consent_agree">Agree</string>
     <string name="consent_not_now">Not Now</string>
     <string name="consent_withdraw">Withdraw</string>
-    <string name="consent_withdraw_sure">Galaxios Health stops measuring, also overnight, and deletes the readings and body profile it keeps on the watch.</string>
+    <string name="consent_withdraw_sure">Galaxios Health stops measuring, also by itself and overnight, and deletes the readings and body profile it keeps on the watch.</string>
 </resources>

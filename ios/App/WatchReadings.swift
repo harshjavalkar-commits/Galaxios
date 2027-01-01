@@ -93,6 +93,9 @@ struct WatchReading: Identifiable, Codable, Equatable {
 
     func value(_ key: String) -> Double? { values[key] }
 
+    /// Measured by itself, every so often.
+    var isAutomatic: Bool { value("auto") == 1 }
+
     /// On-watch single-lead ECG rhythm screening category matching Galaxios Health's `EcgRhythm`.
     enum EcgRhythm: Int, Equatable {
         case inconclusive = 0
@@ -237,7 +240,16 @@ final class WatchReadings: ObservableObject {
     @Published var problem: String?
 
     private static let key = "watchReadings"
-    private static let kept = 600
+    private nonisolated static let kept = 600
+
+    /// The newest of both, apart: many automatic ones mustn't push out an ECG.
+    nonisolated static func trimmed(_ sorted: [WatchReading], keep: Int = kept) -> [WatchReading] {
+        var counts = [false: 0, true: 0]
+        return sorted.filter { reading in
+            counts[reading.isAutomatic, default: 0] += 1
+            return counts[reading.isAutomatic, default: 0] <= keep
+        }
+    }
 
     init() {
         #if DEBUG
@@ -266,8 +278,8 @@ final class WatchReadings: ObservableObject {
         history.removeAll { $0.id == reading.id }
         history.append(reading)
         history.sort { $0.date > $1.date }
-        if history.count > Self.kept { history.removeLast(history.count - Self.kept) }
-        if asked == reading.kind { asked = nil }
+        history = Self.trimmed(history)
+        if asked == reading.kind, !reading.isAutomatic { asked = nil }
         if let data = try? JSONEncoder().encode(history) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }

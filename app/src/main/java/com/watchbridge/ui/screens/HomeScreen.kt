@@ -53,7 +53,6 @@ import com.watchbridge.ui.CameraRemoteActivity
 import com.watchbridge.ui.FindPhoneActivity
 import com.watchbridge.ui.GlanceActivity
 import com.watchbridge.ui.WorkoutActivity
-import com.watchbridge.ui.components.ActivityRings
 import com.watchbridge.ui.components.CapsuleButton
 import com.watchbridge.ui.components.CircleButton
 import com.watchbridge.ui.components.IconBadge

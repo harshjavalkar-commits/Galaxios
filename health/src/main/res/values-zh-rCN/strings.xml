@@ -123,7 +123,7 @@
     <string name="consent_title">你的健康数据</string>
     <string name="consent_intro">在 Galaxios Health 开始测量之前，请先了解它使用哪些数据以及数据的去向。</string>
     <string name="consent_what_title">测量内容</string>
-    <string name="consent_what">心率、血氧、皮肤温度、压力与 HRV、身体成分和心电图：仅在你开始测量时。\n\n夜间 HRV 与温度：仅在你开启后。\n\n出汗量：在 Galaxios 中记录跑步时。</string>
+    <string name="consent_what">心率、血氧、皮肤温度、压力与 HRV、身体成分和心电图：仅在你开始测量时。\n\n自动测量心率、压力、皮肤温度和血氧，以及夜间 HRV 与温度：仅在你开启后。\n\n出汗量：在 Galaxios 中记录跑步时。</string>
     <string name="consent_where_title">数据去向</string>
     <string name="consent_where">先传给手表上的 Galaxios，再通过蓝牙传到你自己的 iPhone。经你允许后，iPhone 会将其保存到 Apple 健康。\n\n没有账户，也没有服务器。开发者不会获得你的数据，数据也不会被出售或用于广告。</string>
     <string name="consent_choice_title">由你决定</string>
@@ -136,5 +136,5 @@
     <string name="consent_agree">同意</string>
     <string name="consent_not_now">暂不</string>
     <string name="consent_withdraw">撤回同意</string>
-    <string name="consent_withdraw_sure">Galaxios Health 将停止测量（包括夜间），并删除保存在手表上的读数和身体档案。</string>
+    <string name="consent_withdraw_sure">Galaxios Health 将停止测量（包括自动和夜间测量），并删除保存在手表上的读数和身体档案。</string>
 </resources>

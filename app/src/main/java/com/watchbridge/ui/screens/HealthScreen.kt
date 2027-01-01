@@ -31,7 +31,6 @@ import com.watchbridge.health.HealthRecorder
 import com.watchbridge.health.HealthStore
 import com.watchbridge.health.HealthSummary
 import com.watchbridge.phone.PhoneLink
-import com.watchbridge.ui.components.ActivityRings
 import com.watchbridge.ui.components.Footnote
 import com.watchbridge.ui.components.MetricCard
 import com.watchbridge.ui.components.NavigationRow

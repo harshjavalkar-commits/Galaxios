@@ -526,6 +526,22 @@ final class DailyActivityTests: XCTestCase {
     }
 }
 
+final class AutomaticReadingsTests: XCTestCase {
+    func testAutomaticReadingsDontPushOutAnEcg() throws {
+        func reading(_ i: Int, _ kind: String, auto: Bool) throws -> WatchReading {
+            var json: [String: Any] = ["id": "\(kind)-\(i)", "kind": kind, "at": Double(1_000_000 - i), "hr": 60.0]
+            if auto { json["auto"] = 1.0 }
+            return try XCTUnwrap(WatchReading(json))
+        }
+        let automatic = try (0..<20).map { try reading($0, "heart", auto: true) }
+        let ecg = try reading(99, "ecg", auto: false)
+        let kept = WatchReadings.trimmed(automatic + [ecg], keep: 10)
+        XCTAssertEqual(kept.count, 11)
+        XCTAssertEqual(kept.last, ecg)
+        XCTAssertEqual(kept.first?.id, "heart-0")
+    }
+}
+
 final class EcgTraceTests: XCTestCase {
     func testTraceIsKeptAndRemoved() throws {
         var trace = Data()

@@ -193,6 +193,7 @@ object WorkoutRecorder {
                 }
             )
             Log.i(TAG, "Started $sport with $wanted")
+            HealthSensors.workout(app, true)
             if (sport == Sport.RUN || sport == Sport.TREADMILL) {
                 HealthSensors.startRun(app, _live.value.startedAt)
             }
@@ -249,6 +250,7 @@ object WorkoutRecorder {
         val running = _live.value
         if (!running.isRunning) return@withLock
         HealthSensors.stopRun(app)
+        HealthSensors.workout(app, false)
         _live.value = running.copy(phase = Phase.ENDING, activeMs = running.activeSeconds() * 1000L)
         runCatching { client(app).endExerciseAsync().await() }.onFailure { Log.w(TAG, "End failed", it) }
         release()

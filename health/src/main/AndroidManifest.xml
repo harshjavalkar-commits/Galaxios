@@ -4,6 +4,7 @@
     <uses-feature android:name="android.hardware.type.watch" />
 
     <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.BODY_SENSORS_BACKGROUND" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -101,6 +102,7 @@
                 <action android:name="com.watchbridge.health.ASK_NIGHT" />
                 <action android:name="com.watchbridge.health.START_RUN" />
                 <action android:name="com.watchbridge.health.STOP_RUN" />
+                <action android:name="com.watchbridge.health.WORKOUT" />
             </intent-filter>
         </receiver>
         <receiver

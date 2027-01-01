@@ -19,6 +19,7 @@ Galaxios Health reads the watch's health sensors through the Samsung Health Sens
 | Skin temperature | When you start a measurement | Your skin temperature |
 | ECG, 30 seconds | When you start a measurement | A recording you can keep as a PDF |
 | Body composition | When you start a measurement | Body fat, muscle and water. It also needs your height, weight, sex and age, which you enter on the watch or let the iPhone read from Apple Health |
+| Heart rate, time between beats, skin temperature and blood oxygen by themselves | Only if you turn on Automatic Checks, at the interval you choose | The same readings, and an alert on the watch when two in a row are off |
 | Heart rate, time between beats and skin temperature overnight | Only if you turn on Overnight, between the hours you choose | Your overnight HRV and wrist temperature |
 | Sweat loss, with your step count | While you record a run | How much water you lost |
 

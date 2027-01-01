@@ -304,7 +304,9 @@ object PhoneLink {
     /** From Galaxios Health. Kept until the iPhone says it has it, so none is lost while apart. */
     fun sendReading(reading: JSONObject) {
         synchronized(this) {
-            val all = (pendingReadings().filter { it.optString("id") != reading.optString("id") } + reading).takeLast(200)
+            val all = (pendingReadings().filter { it.optString("id") != reading.optString("id") } + reading)
+                // Automatic ones mustn't push out an ECG while the iPhone is away
+                .groupBy { it.has("auto") }.values.flatMap { it.takeLast(200) }
             prefs.edit().putString(KEY_READINGS, org.json.JSONArray(all).toString()).apply()
         }
         sendReadings()

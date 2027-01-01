@@ -60,6 +60,9 @@ object HealthSensors {
     fun startRun(context: Context, workout: Long) =
         tell(context, "com.watchbridge.health.START_RUN") { putExtra("workout", workout) }
 
+    /** Any workout: no alerts about a fast pulse meanwhile. */
+    fun workout(context: Context, on: Boolean) = tell(context, "com.watchbridge.health.WORKOUT") { putExtra("on", on) }
+
     fun stopRun(context: Context) = tell(context, "com.watchbridge.health.STOP_RUN")
 
     fun isInstalled(context: Context) = runCatching {
@@ -138,7 +141,7 @@ object HealthSensors {
                 return
             }
             val reading = intent.getStringExtra("reading")?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return
-            clearRequest(context)
+            if (!reading.has("auto")) clearRequest(context)
             PhoneLink.sendReading(reading)
         }
     }
