@@ -44,7 +44,7 @@ struct MetricView: View {
                 .padding(.vertical, 8)
             } footer: {
                 if metric == .energy {
-                    Text("Everything you burned, including at rest. It isn't saved to Apple Health, which keeps active and resting energy apart.")
+                    Text("Everything you burned, including at rest. Apple Health gets only the active part, an estimate from your body profile.")
                 }
             }
             trends

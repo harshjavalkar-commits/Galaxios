@@ -19,6 +19,7 @@ final class HealthExporter: ObservableObject {
 
     private static let enabledKey = "healthEnabled"
     private static let cursorKey = "healthCursor"
+    private static let energyCursorKey = "healthEnergyCursor"
     private static let batchSize = 500
 
     init() {
@@ -44,7 +45,7 @@ final class HealthExporter: ObservableObject {
     ]
 
     private static let shared = Set(types.values).union([HKWorkoutType.workoutType(), HKSeriesType.workoutRoute()])
-        .union(readings)
+        .union(readings).union([HKQuantityType(.activeEnergyBurned)])
 
     /// Height, weight, sex and age: the watch needs them for body composition.
     private static let read: Set<HKObjectType> = [
@@ -52,12 +53,13 @@ final class HealthExporter: ObservableObject {
         HKCharacteristicType(.biologicalSex), HKCharacteristicType(.dateOfBirth)
     ]
 
-    /// Turned on by a version that didn't know workouts or Samsung's sensors yet.
+    /// Turned on by a version that didn't know workouts, Samsung's sensors or active energy yet.
     var shouldAskAgain: Bool {
         state != .off && state != .unavailable
             && (store.authorizationStatus(for: HKWorkoutType.workoutType()) == .notDetermined
                 || store.authorizationStatus(for: HKQuantityType(.oxygenSaturation)) == .notDetermined
-                || store.authorizationStatus(for: HKCategoryType(.mindfulSession)) == .notDetermined)
+                || store.authorizationStatus(for: HKCategoryType(.mindfulSession)) == .notDetermined
+                || store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .notDetermined)
     }
 
     func turnOn() async {
@@ -110,9 +112,58 @@ final class HealthExporter: ObservableObject {
                 if !samples.isEmpty { try await store.save(samples) }
                 defaults.set("\(archive.storeId)/\(batch.last!.id)", forKey: Self.cursorKey)
             }
+            try await exportEnergy(archive, device: device)
             state = .on
         } catch {
             state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Kilocalories a second at rest, for taking them off the watch's.
+    private static func restingRate(_ records: [HealthRecord]) -> Double? {
+        ActiveEnergy.restingRate(records, restingPerDay: BodyProfile.load().map {
+            ActiveEnergy.restingPerDay(heightCm: $0.heightCm, weightKg: $0.weightKg, isMale: $0.isMale, age: $0.age)
+        })
+    }
+
+    /// With a cursor of its own: it came later than the others, and starts with the day it's allowed.
+    private func exportEnergy(_ archive: HealthArchive, device: HKDevice) async throws {
+        let records = archive.byType[.calories] ?? []
+        guard store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized,
+              let rate = Self.restingRate(records) else { return }
+        let waiting = Self.waitingEnergy(
+            records, storeId: archive.storeId, cursor: defaults.string(forKey: Self.energyCursorKey)
+        )
+        for start in stride(from: 0, to: waiting.count, by: Self.batchSize) {
+            let batch = waiting[start..<min(start + Self.batchSize, waiting.count)]
+            let samples = batch.compactMap {
+                Self.energySample($0, restingRate: rate, storeId: archive.storeId, device: device)
+            }
+            if !samples.isEmpty { try await store.save(samples) }
+            defaults.set("\(archive.storeId)/\(batch.last!.id)", forKey: Self.energyCursorKey)
+        }
+    }
+
+    /// The first time only today's: older days were lived without them.
+    nonisolated static func waitingEnergy(
+        _ records: [HealthRecord], storeId: UInt64, cursor: String?, now: Date = .now, calendar: Calendar = .current
+    ) -> [HealthRecord] {
+        guard let saved = cursor?.split(separator: "/"), let last = saved.last.flatMap({ UInt32($0) }) else {
+            let today = calendar.startOfDay(for: now)
+            return records.filter { $0.startDate >= today }
+        }
+        return saved.first.map(String.init) == String(storeId) ? records.filter { $0.id > last } : records
+    }
+
+    nonisolated static func energySample(
+        _ record: HealthRecord, restingRate: Double, storeId: UInt64, device: HKDevice?
+    ) -> HKSample? {
+        ActiveEnergy.active(total: Double(record.value), seconds: Double(record.duration), restingRate: restingRate).map {
+            HKQuantitySample(
+                type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: $0),
+                start: record.startDate, end: record.endDate, device: device,
+                metadata: [HKMetadataKeySyncIdentifier: "watchbridge-\(storeId)-\(record.id)-active", HKMetadataKeySyncVersion: 1]
+            )
         }
     }
 
@@ -197,14 +248,19 @@ final class HealthExporter: ObservableObject {
         return profile
     }
 
-    func save(_ workout: Workout, name: String, watch: WatchDetails?) async -> Bool {
+    /// [calories] are the archive's, to tell what the body burns at rest.
+    func save(_ workout: Workout, name: String, watch: WatchDetails?, calories: [HealthRecord]) async -> Bool {
         guard defaults.bool(forKey: Self.enabledKey), state != .unavailable,
               store.authorizationStatus(for: HKWorkoutType.workoutType()) == .sharingAuthorized else { return false }
         let device = Self.device(watch)
-        // The watch's calories include those burned at rest, which Health would count as active
+        // Only the workout's own total. The samples of that time come with the other records, so
+        // they aren't added again
+        let energy = Self.restingRate(calories).flatMap {
+            ActiveEnergy.active(total: workout.calories, seconds: Double(workout.active), restingRate: $0)
+        }
         let saved = HKWorkout(
             activityType: workout.sport.healthType, start: workout.startDate, end: workout.endDate,
-            duration: TimeInterval(workout.active), totalEnergyBurned: nil,
+            duration: TimeInterval(workout.active), totalEnergyBurned: energy.map { HKQuantity(unit: .kilocalorie(), doubleValue: $0) },
             totalDistance: workout.distance > 0 ? HKQuantity(unit: .meter(), doubleValue: workout.distance) : nil,
             device: device,
             metadata: [
@@ -255,7 +311,7 @@ final class HealthExporter: ObservableObject {
                 value: HKCategoryValueSleepAnalysis.asleepUnspecified.rawValue,
                 start: record.startDate, end: record.endDate, device: device, metadata: metadata
             )
-        // Includes energy burned at rest, so it would be wrong as active energy
+        // Includes energy burned at rest: see exportEnergy
         case .calories: return nil
         }
     }

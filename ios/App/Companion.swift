@@ -356,7 +356,8 @@ final class Companion: ObservableObject {
 
     func saveToHealth() async {
         for workout in library.workouts where library.notes[workout.id]?.isSavedToHealth != true {
-            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details)
+            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details,
+                                               calories: link.archive.byType[.calories] ?? [])
             else { return }
             library.update(workout.id) { $0.isSavedToHealth = true }
         }

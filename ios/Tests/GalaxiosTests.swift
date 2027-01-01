@@ -186,6 +186,55 @@ final class HealthExporterTests: XCTestCase {
         XCTAssertTrue(sample(.sleep, 1) is HKCategorySample)
         XCTAssertNil(sample(.calories, 100))
     }
+
+    private func calories(_ id: UInt32, at start: UInt32, _ value: Float, duration: UInt16 = 300) -> HealthRecord {
+        HealthRecord(id: id, type: .calories, start: start, duration: duration, value: value)
+    }
+
+    func testRestingEnergy() throws {
+        let perDay = ActiveEnergy.restingPerDay(heightCm: 175, weightKg: 70, isMale: true, age: 30)
+        XCTAssertEqual(perDay, 1648.75, accuracy: 0.01)
+        XCTAssertNil(ActiveEnergy.restingRate([], restingPerDay: nil))
+        XCTAssertEqual(try XCTUnwrap(ActiveEnergy.restingRate([], restingPerDay: 1728)), 0.02, accuracy: 1e-9)
+        func rate(_ kcal: Float) throws -> Double {
+            let records = (0..<60).map { calories(UInt32($0 + 1), at: 1_765_324_800 + UInt32($0) * 300, kcal) }
+            return try XCTUnwrap(ActiveEnergy.restingRate(records, restingPerDay: 1728))
+        }
+        // 6 kcal in five minutes is the 0.02 expected
+        XCTAssertEqual(try rate(3), 0.02, accuracy: 1e-6)     // never below the profile
+        XCTAssertEqual(try rate(6.6), 0.022, accuracy: 1e-6)  // the watch's own, a bit higher
+        XCTAssertEqual(try rate(30), 0.026, accuracy: 1e-6)   // only worn on walks
+    }
+
+    func testActiveEnergySample() throws {
+        func active(_ value: Float, duration: UInt16 = 300) -> HKQuantitySample? {
+            HealthExporter.energySample(
+                calories(9, at: 1_765_324_800, value, duration: duration), restingRate: 0.02, storeId: 4, device: nil
+            ) as? HKQuantitySample
+        }
+        let walk = try XCTUnwrap(active(26))
+        XCTAssertEqual(walk.quantity.doubleValue(for: .kilocalorie()), 20, accuracy: 0.001)
+        XCTAssertEqual(walk.quantityType, HKQuantityType(.activeEnergyBurned))
+        XCTAssertEqual(walk.metadata?[HKMetadataKeySyncIdentifier] as? String, "watchbridge-4-9-active")
+        XCTAssertNil(active(6))
+        XCTAssertNil(active(4))
+        XCTAssertNil(active(20, duration: 0))
+    }
+
+    func testEnergyStartsTodayAndIsSentOnce() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let midnight: UInt32 = 1_765_324_800, now = Date(timeIntervalSince1970: 1_765_330_000)
+        let records = [calories(1, at: midnight - 300, 9), calories(2, at: midnight, 9), calories(3, at: midnight + 300, 9)]
+        func waiting(_ cursor: String?) -> [UInt32] {
+            HealthExporter.waitingEnergy(records, storeId: 4, cursor: cursor, now: now, calendar: calendar).map(\.id)
+        }
+        XCTAssertEqual(waiting(nil), [2, 3])
+        XCTAssertEqual(waiting("4/2"), [3])
+        XCTAssertEqual(waiting("4/3"), [])
+        // A reinstalled watch app counts from the beginning
+        XCTAssertEqual(waiting("5/900"), [1, 2, 3])
+    }
 }
 
 final class SigningTests: XCTestCase {
