@@ -26,6 +26,44 @@ enum ActiveEnergy {
         })
     }
 
+    /// Kilocalories on top of rest for carrying a kilogram a kilometre, on foot. The watch leaves the
+    /// calories of short walks out, or gives none at all: then the distance has to tell.
+    static let walking = 0.7
+
+    static func walked(metres: Double, weightKg: Double) -> Double { walking * weightKg * metres / 1000 }
+
+    /// For Health: every record of [calories] and [distance] after the cursor, as active energy. A
+    /// distance counts with the calories of its time, and on its own only where there are none.
+    static func samples(
+        _ waiting: [HealthRecord], calories: [HealthRecord], distance: [HealthRecord], restingRate: Double?, weightKg: Double?
+    ) -> [(record: HealthRecord, kcal: Double)] {
+        guard let first = waiting.map(\.start).min(), let last = waiting.map(\.start).max() else { return [] }
+        // A record lasts at most this long
+        let near = Int(first) - Int(UInt16.max)...Int(last) + Int(UInt16.max)
+        let calories = calories.filter { near.contains(Int($0.start)) }, distance = distance.filter { near.contains(Int($0.start)) }
+        func covers(_ energy: HealthRecord, _ walk: HealthRecord) -> Bool {
+            energy.start <= walk.start && Int(walk.start) < max(energy.end, Int(energy.start) + 1)
+        }
+        return waiting.compactMap { record in
+            var kcal = 0.0
+            if record.type == .calories {
+                if let restingRate {
+                    kcal = active(total: Double(record.value), seconds: Double(record.duration), restingRate: restingRate) ?? 0
+                }
+                if let weightKg {
+                    // Records may overlap: a walk counts with the first that has it
+                    let walks = distance.filter { walk in
+                        covers(record, walk) && calories.first { covers($0, walk) }?.id == record.id
+                    }
+                    kcal = max(kcal, walked(metres: walks.reduce(0) { $0 + Double($1.value) }, weightKg: weightKg))
+                }
+            } else if let weightKg, !calories.contains(where: { covers($0, record) }) {
+                kcal = walked(metres: Double(record.value), weightKg: weightKg)
+            }
+            return kcal >= 0.1 ? (record, kcal) : nil
+        }
+    }
+
     /// What was burned on top of rest. Nil when that's nothing worth keeping.
     static func active(total: Double, seconds: Double, restingRate: Double) -> Double? {
         guard seconds > 0 else { return nil }

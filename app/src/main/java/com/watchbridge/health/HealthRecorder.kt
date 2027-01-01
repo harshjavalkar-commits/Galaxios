@@ -154,7 +154,8 @@ class PassiveHealthService : PassiveListenerService() {
             HealthThinning.spaceHeartRates(heartRates, store.newestStart(HealthType.HEART_RATE))
         store.add(kept)
         refreshGlances()
-        Log.i(TAG, "Received ${intervals.size} intervals, ${heartRates.size} heart rates; kept ${kept.size}")
+        Log.i(TAG, "Received ${intervals.size} intervals, ${heartRates.size} heart rates; kept ${kept.size}" +
+            intervals.groupBy { it.type }.map { (type, all) -> " $type ${all.sumOf { it.value }.toInt()} in ${all.sumOf { it.end - it.start }} s" }.joinToString())
 
         heartRates.maxByOrNull { it.start }?.let { HealthGattServer.instance?.sendHeartRate(it) }
     }

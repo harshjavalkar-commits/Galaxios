@@ -101,7 +101,8 @@ fun HomeScreen(
     val usingAndroid = phone == PhoneSwitch.Phone.ANDROID
     val store = remember { HealthStore.get(context) }
     val revision by store.revision.collectAsState()
-    val health by produceState(HealthSummary(), revision) {
+    val missed by PhoneLink.missed.collectAsState()
+    val health by produceState(HealthSummary(), revision, missed) {
         value = withContext(Dispatchers.IO) { HealthSummary.read(context) }
     }
     val goals by PhoneLink.activityGoals.collectAsState()
@@ -171,7 +172,7 @@ fun HomeScreen(
                     Icon(painterResource(R.drawable.ic_run), null, Modifier.size(30.dp), tint = SystemColors.Green)
                     Column(Modifier.padding(start = 10.dp)) {
                         Text("Workout", style = MaterialTheme.typography.title3)
-                        Detail("Map, pace, heart rate")
+                        Detail("Map, pace, pulse")
                     }
                 }
             }

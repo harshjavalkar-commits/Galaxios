@@ -55,7 +55,8 @@ fun HealthScreen() {
     val scope = rememberCoroutineScope()
     val store = remember { HealthStore.get(context) }
     val revision by store.revision.collectAsState()
-    val health by produceState(HealthSummary(), revision) {
+    val missed by PhoneLink.missed.collectAsState()
+    val health by produceState(HealthSummary(), revision, missed) {
         value = withContext(Dispatchers.IO) { HealthSummary.read(context) }
     }
     val problem by HealthRecorder.problem.collectAsState()

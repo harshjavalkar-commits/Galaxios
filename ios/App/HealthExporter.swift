@@ -47,8 +47,10 @@ final class HealthExporter: ObservableObject {
     private static let shared = Set(types.values).union([HKWorkoutType.workoutType(), HKSeriesType.workoutRoute()])
         .union(readings).union([HKQuantityType(.activeEnergyBurned)])
 
-    /// Height, weight, sex and age: the watch needs them for body composition.
+    /// Height, weight, sex and age: the watch needs them for body composition. And what the iPhone
+    /// counted, for walks without the watch.
     private static let read: Set<HKObjectType> = [
+        HKQuantityType(.stepCount), HKQuantityType(.distanceWalkingRunning), HKQuantityType(.flightsClimbed),
         HKQuantityType(.height), HKQuantityType(.bodyMass),
         HKCharacteristicType(.biologicalSex), HKCharacteristicType(.dateOfBirth)
     ]
@@ -126,20 +128,53 @@ final class HealthExporter: ObservableObject {
 
     /// With a cursor of its own: it came later than the others, and starts with the day it's allowed.
     private func exportEnergy(_ archive: HealthArchive, device: HKDevice) async throws {
-        let records = archive.byType[.calories] ?? []
-        guard store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized,
-              let rate = Self.restingRate(records) else { return }
+        let calories = archive.byType[.calories] ?? [], distance = archive.byType[.distance] ?? []
+        guard store.authorizationStatus(for: HKQuantityType(.activeEnergyBurned)) == .sharingAuthorized else { return }
+        let rate = Self.restingRate(calories), weight = BodyProfile.load()?.weightKg
+        guard rate != nil || weight != nil else { return }
         let waiting = Self.waitingEnergy(
-            records, storeId: archive.storeId, cursor: defaults.string(forKey: Self.energyCursorKey)
+            (calories + distance).sorted { $0.id < $1.id }, storeId: archive.storeId,
+            cursor: defaults.string(forKey: Self.energyCursorKey)
         )
-        for start in stride(from: 0, to: waiting.count, by: Self.batchSize) {
-            let batch = waiting[start..<min(start + Self.batchSize, waiting.count)]
-            let samples = batch.compactMap {
-                Self.energySample($0, restingRate: rate, storeId: archive.storeId, device: device)
-            }
-            if !samples.isEmpty { try await store.save(samples) }
-            defaults.set("\(archive.storeId)/\(batch.last!.id)", forKey: Self.energyCursorKey)
+        guard let last = waiting.last else { return }
+        let samples = ActiveEnergy.samples(
+            waiting, calories: calories, distance: distance, restingRate: rate, weightKg: weight
+        ).map { Self.energySample($0.record, kcal: $0.kcal, storeId: archive.storeId, device: device) }
+        for start in stride(from: 0, to: samples.count, by: Self.batchSize) {
+            try await store.save(Array(samples[start..<min(start + Self.batchSize, samples.count)]))
         }
+        // All or nothing: a sample saved twice replaces itself
+        defaults.set("\(archive.storeId)/\(last.id)", forKey: Self.energyCursorKey)
+    }
+
+    /// Steps, distance and floors this iPhone counted in the last week. Nil if they can't be read,
+    /// as while it's locked; an empty answer may also mean it isn't allowed.
+    func phoneWalks(now: Date = .now) async -> [HealthType: [HealthRecord]]? {
+        guard defaults.bool(forKey: Self.enabledKey), state != .unavailable else { return nil }
+        let week = HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-7 * 86_400), end: nil)
+        var result: [HealthType: [HealthRecord]] = [:]
+        for (type, kind, unit) in [
+            (HealthType.steps, HKQuantityTypeIdentifier.stepCount, HKUnit.count()),
+            (.distance, .distanceWalkingRunning, .meter()), (.floors, .flightsClimbed, .count())
+        ] {
+            let descriptor = HKSampleQueryDescriptor(
+                predicates: [.quantitySample(type: HKQuantityType(kind), predicate: week)],
+                sortDescriptors: [SortDescriptor(\.startDate)]
+            )
+            guard let samples = try? await descriptor.result(for: store) else { return nil }
+            result[type] = samples.filter {
+                // Counted by the iPhone itself, not written by an app or an Apple Watch
+                $0.sourceRevision.source.bundleIdentifier.hasPrefix("com.apple.health")
+                    && $0.sourceRevision.productType?.hasPrefix("iPhone") == true
+            }.map {
+                HealthRecord(
+                    id: 0, type: type, start: UInt32($0.startDate.timeIntervalSince1970),
+                    duration: UInt16(clamping: Int($0.endDate.timeIntervalSince($0.startDate).rounded())),
+                    value: Float($0.quantity.doubleValue(for: unit))
+                )
+            }
+        }
+        return result
     }
 
     /// The first time only today's: older days were lived without them.
@@ -154,15 +189,13 @@ final class HealthExporter: ObservableObject {
     }
 
     nonisolated static func energySample(
-        _ record: HealthRecord, restingRate: Double, storeId: UInt64, device: HKDevice?
-    ) -> HKSample? {
-        ActiveEnergy.active(total: Double(record.value), seconds: Double(record.duration), restingRate: restingRate).map {
-            HKQuantitySample(
-                type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: $0),
-                start: record.startDate, end: record.endDate, device: device,
-                metadata: [HKMetadataKeySyncIdentifier: "watchbridge-\(storeId)-\(record.id)-active", HKMetadataKeySyncVersion: 1]
-            )
-        }
+        _ record: HealthRecord, kcal: Double, storeId: UInt64, device: HKDevice?
+    ) -> HKSample {
+        HKQuantitySample(
+            type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal),
+            start: record.startDate, end: record.endDate, device: device,
+            metadata: [HKMetadataKeySyncIdentifier: "watchbridge-\(storeId)-\(record.id)-active", HKMetadataKeySyncVersion: 1]
+        )
     }
 
     /// Saves a workout with its route; true when it's there. The steps, distance and heart rate

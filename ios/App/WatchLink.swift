@@ -87,6 +87,14 @@ final class WatchLink: NSObject, ObservableObject {
     func turnOnHealth() async {
         await health.turnOn()
         await health.export(archive, watch: details)
+        await findPhoneWalks()
+    }
+
+    /// Fills in what the iPhone counted while the watch wasn't worn.
+    func findPhoneWalks() async {
+        guard let walks = await health.phoneWalks() else { return }
+        archive.use(phoneWalks: walks)
+        onRecords?()
     }
 
     // MARK: Finding the watch
@@ -224,6 +232,7 @@ final class WatchLink: NSObject, ObservableObject {
             onRecords?()
             Task {
                 await health.export(archive, watch: details)
+                await findPhoneWalks()
                 UIApplication.shared.endBackgroundTask(background)
                 requestRecords()
             }

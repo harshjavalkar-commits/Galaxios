@@ -11,6 +11,7 @@ import android.util.Log
 import com.watchbridge.complication.Complications
 import com.watchbridge.health.ActivityGoals
 import com.watchbridge.health.HealthGattServer
+import com.watchbridge.health.MissedActivity
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.tile.ActivityTileService
 import com.watchbridge.tile.TodayTileService
@@ -50,6 +51,7 @@ object PhoneLink {
     private const val KEY_UNITS = "units"
     private const val KEY_STEP_GOAL = "step_goal"
     private const val DEFAULT_STEP_GOAL = 8000
+    private const val KEY_MISSED = "missed"
     private const val KEY_MOVE_GOAL = "move_goal"
     private const val KEY_EXERCISE_GOAL = "exercise_goal"
     private const val KEY_STAND_GOAL = "stand_goal"
@@ -98,6 +100,10 @@ object PhoneLink {
     private val _activityGoals = MutableStateFlow(ActivityGoals())
     /** Of the three rings, as set on the iPhone. */
     val activityGoals: StateFlow<ActivityGoals> = _activityGoals.asStateFlow()
+
+    private val _missed = MutableStateFlow(MissedActivity())
+    /** Walks without the watch, as the iPhone counted them. */
+    val missed: StateFlow<MissedActivity> = _missed.asStateFlow()
 
     private val _phoneRinging = MutableStateFlow(false)
     val phoneRinging: StateFlow<Boolean> = _phoneRinging.asStateFlow()
@@ -154,6 +160,7 @@ object PhoneLink {
         _verse.value = saved(KEY_VERSE, Verse::parse)
         _shortcuts.value = saved(KEY_SHORTCUTS, ::shortcutNames).orEmpty()
         _profile.value = saved(KEY_PROFILE, Profile::parse)
+        _missed.value = saved(KEY_MISSED, MissedActivity::parse) ?: MissedActivity()
         val quiet = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = sendState()
         }
@@ -504,6 +511,12 @@ object PhoneLink {
                 _weather.value = Weather.parse(json)
                 prefs.edit().putString(KEY_WEATHER, json.toString()).apply()
                 updateGlances()
+            }
+            "missed" -> {
+                _missed.value = MissedActivity.parse(json)
+                prefs.edit().putString(KEY_MISSED, json.toString()).apply()
+                ActivityTileService.requestUpdate(app)
+                Complications.updateHealth(app)
             }
             "verse" -> {
                 _verse.value = Verse.parse(json)

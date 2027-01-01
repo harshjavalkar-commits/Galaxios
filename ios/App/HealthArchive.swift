@@ -14,6 +14,10 @@ struct HealthArchive {
     /// The same records by kind: a screen asks for one kind at a time.
     private(set) var byType: [HealthType: [HealthRecord]] = [:]
 
+    /// What the iPhone counted itself, and the part of it that the watch missed. Not kept: Health has it.
+    private var phoneWalks: [HealthType: [HealthRecord]] = [:]
+    private(set) var missed: [HealthType: [HealthRecord]] = [:]
+
     private let file: URL?
     /// How many records the file holds. Nil when it has to be written whole.
     private var savedCount: Int?
@@ -44,6 +48,25 @@ struct HealthArchive {
         savedCount = nil
     }
 
+    /// The watch's and what it missed.
+    func all(_ type: HealthType) -> [HealthRecord] {
+        let records = byType[type] ?? []
+        guard let missed = missed[type], !missed.isEmpty else { return records }
+        return (records + missed).sorted { $0.start < $1.start }
+    }
+
+    mutating func use(phoneWalks: [HealthType: [HealthRecord]]) {
+        self.phoneWalks = phoneWalks
+        findMissed()
+    }
+
+    private mutating func findMissed() {
+        missed = [:]
+        for (type, records) in phoneWalks {
+            missed[type] = PhoneWalks.missing(phone: records, watch: byType[type] ?? [])
+        }
+    }
+
     /// False if it couldn't be saved; the watch then keeps the records and sends them again.
     mutating func add(_ new: [HealthRecord], upTo id: UInt32, now: Date = .now) -> Bool {
         let before = self
@@ -63,6 +86,7 @@ struct HealthArchive {
             savedCount = nil
             return false
         }
+        if !phoneWalks.isEmpty { findMissed() }
         return true
     }
 

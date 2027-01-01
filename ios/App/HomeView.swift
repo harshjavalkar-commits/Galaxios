@@ -39,7 +39,10 @@ struct HomeView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Summary")
             .navigationDestination(for: Metric.self) { MetricView(metric: $0) }
-            .refreshable { link.refresh() }
+            .refreshable {
+                link.refresh()
+                await link.findPhoneWalks()
+            }
         }
     }
 }

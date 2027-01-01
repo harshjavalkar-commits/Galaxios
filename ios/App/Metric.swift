@@ -107,7 +107,7 @@ extension HealthArchive {
         let starts = (0...days).map { calendar.date(byAdding: .day, value: $0 + 1 - days - ago, to: today)! }
         let seconds = starts.map { Int($0.timeIntervalSince1970) }
         var result: [Date: [HealthRecord]] = [:]
-        for record in byType[metric.type] ?? [] {
+        for record in all(metric.type) {
             let moment = Self.moment(record, metric)
             guard moment >= seconds[0], let next = seconds.firstIndex(where: { $0 > moment }) else { continue }
             result[starts[next - 1], default: []].append(record)
@@ -115,7 +115,7 @@ extension HealthArchive {
         return result
     }
 
-    func latest(_ metric: Metric) -> HealthRecord? { byType[metric.type]?.last }
+    func latest(_ metric: Metric) -> HealthRecord? { all(metric.type).last }
 
     /// The number on the card: the latest heart rate, or today's total. Nil without data.
     func today(_ metric: Metric, now: Date = .now, calendar: Calendar = .current) -> Double? {

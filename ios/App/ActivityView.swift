@@ -108,7 +108,7 @@ struct ActivityView: View {
                     "Stand", day.activity.stand.formatted(), goals.stand, "HR", .stand,
                     day.date, day.activity.standHours.map { $0 ? 1 : 0 }
                 )
-                Text("Galaxios's own estimates from your Galaxy Watch. Move is what you burn on top of resting, Exercise is workouts and brisk walking, and Stand counts the hours you were up and moving. Fitness keeps its Exercise and Stand rings for Apple Watch.")
+                Text("Galaxios's own estimates from your Galaxy Watch. Move is what you burn on top of resting, Exercise is workouts and walking, and Stand counts the hours you were up and moving. Walks without the watch come from your iPhone. Fitness keeps its Exercise and Stand rings for Apple Watch.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

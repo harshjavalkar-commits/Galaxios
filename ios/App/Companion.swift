@@ -10,6 +10,7 @@ final class Companion: ObservableObject {
 
     let link = WatchLink.shared
     let library: WorkoutLibrary
+    private var toldMissed: [String: Int]?
     let weather = WeatherService()
     let agenda = AgendaService()
     let faith = FaithService()
@@ -99,7 +100,7 @@ final class Companion: ObservableObject {
         link.onMessage = { [weak self] in self?.receive($0) }
         link.onStatus = { [weak self] in self?.tellBattery(); self?.wakeUp() }
         link.onChange = { [weak self] in self?.watchChanged(from: $0, to: $1) }
-        link.onRecords = { [weak self] in self?.shareSteps() }
+        link.onRecords = { [weak self] in self?.shareSteps(); self?.tellMissed() }
         weather.onUpdate = { [weak self] in self?.link.send($0) }
         agenda.onUpdate = { [weak self] in self?.link.send($0) }
         faith.onVerse = { [weak self] in self?.link.send($0) }
@@ -141,6 +142,30 @@ final class Companion: ObservableObject {
         if let profile { hello["profile"] = profile }
         let isSent = link.send(Message.json("hello", hello))
         if isSent { toldUnits = units }
+        toldMissed = nil
+        tellMissed()
+    }
+
+    /// What of today the watch missed, to add to its own rings and steps.
+    private func tellMissed() {
+        func today(withPhone: Bool) -> DailyActivity {
+            DailyActivity.days(
+                1, archive: link.archive, workouts: library.workouts, profile: bodyProfile, withPhone: withPhone
+            )[0].activity
+        }
+        let midnight = Calendar.current.startOfDay(for: .now)
+        func missed(_ type: HealthType) -> Int {
+            let records = link.archive.missed[type] ?? []
+            return Int(records.filter { $0.startDate >= midnight }.reduce(0) { $0 + Double($1.value) }.rounded())
+        }
+        let all = today(withPhone: true), own = today(withPhone: false)
+        let message = [
+            "day": Int(midnight.timeIntervalSince1970), "steps": missed(.steps), "m": missed(.distance), "floors": missed(.floors),
+            "move": Int(((all.move ?? 0) - (own.move ?? 0)).rounded()), "exercise": all.exercise - own.exercise,
+            "stand": all.stand - own.stand
+        ]
+        guard message != toldMissed, link.send(Message.json("missed", message)) else { return }
+        toldMissed = message
     }
 
     /// Charging or not. The watch gets the level from iOS itself, and asks for this when someone looks.
@@ -187,6 +212,7 @@ final class Companion: ObservableObject {
         Task { await GoogleHealthSync.shared.syncIfDue() }
         Task {
             if link.health.shouldAskAgain { await link.turnOnHealth() }
+            await link.findPhoneWalks()
             let hkProfile: BodyProfile?
             if self.bodyProfile?.manuallyEdited == true {
                 hkProfile = nil

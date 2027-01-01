@@ -208,9 +208,10 @@ final class HealthExporterTests: XCTestCase {
 
     func testActiveEnergySample() throws {
         func active(_ value: Float, duration: UInt16 = 300) -> HKQuantitySample? {
-            HealthExporter.energySample(
-                calories(9, at: 1_765_324_800, value, duration: duration), restingRate: 0.02, storeId: 4, device: nil
-            ) as? HKQuantitySample
+            let record = calories(9, at: 1_765_324_800, value, duration: duration)
+            return ActiveEnergy.samples([record], calories: [record], distance: [], restingRate: 0.02, weightKg: nil).first.flatMap {
+                HealthExporter.energySample($0.record, kcal: $0.kcal, storeId: 4, device: nil) as? HKQuantitySample
+            }
         }
         let walk = try XCTUnwrap(active(26))
         XCTAssertEqual(walk.quantity.doubleValue(for: .kilocalorie()), 20, accuracy: 0.001)
@@ -408,7 +409,7 @@ final class DailyActivityTests: XCTestCase {
             steps: [
                 record(.steps, -5, 600),
                 record(.steps, 480, 550),               // a brisk walk, 110 a minute
-                record(.steps, 600, 200),               // around the house: up, but no exercise
+                record(.steps, 600, 200),               // around the house: a minute of walking
                 record(.steps, 660, 30),                // hardly
                 record(.steps, 720, 40, seconds: 20)    // fast, but too short to say
             ],
@@ -422,19 +423,80 @@ final class DailyActivityTests: XCTestCase {
         let day = self.day()
         XCTAssertEqual(day.move ?? 0, 30, accuracy: 0.001)
         XCTAssertEqual(day.moveHours?[8] ?? 0, 20, accuracy: 0.001)
-        XCTAssertEqual(day.exercise, 63)
+        XCTAssertEqual(day.exercise, 64)
         XCTAssertEqual(day.exerciseHours[8], 60)
         XCTAssertEqual(day.exerciseHours[9], 3)
+        XCTAssertEqual(day.exerciseHours[10], 1)
         XCTAssertEqual(day.standHours.indices.filter { day.standHours[$0] }, [8, 9, 10])
         XCTAssertEqual(day.stand, 3)
     }
 
     func testNothingToGoBy() {
         XCTAssertNil(self.day(rate: nil).move)
-        XCTAssertEqual(self.day(rate: nil).exercise, 63)
+        XCTAssertEqual(self.day(rate: nil).exercise, 64)
         let empty = DailyActivity(day: midnight..<(midnight + 86_400), calories: [], steps: [], workouts: [], restingRate: nil)
         XCTAssertEqual(empty.exercise, 0)
         XCTAssertEqual(empty.stand, 0)
+    }
+
+    /// As the watch really reports it: 144 steps, 110 metres, and no calories for them.
+    func testAShortWalkWithoutCalories() {
+        let day = DailyActivity(
+            day: midnight..<(midnight + 86_400), calories: [record(.calories, 600, 6)], steps: [record(.steps, 600, 144)],
+            distance: [record(.distance, 600, 110)], workouts: [], restingRate: 0.02, weightKg: 75
+        )
+        XCTAssertEqual(day.move ?? 0, 5.775, accuracy: 0.001)
+        XCTAssertEqual(day.exercise, 1)
+        XCTAssertEqual(day.stand, 1)
+    }
+
+    func testAWalkWithoutTheWatch() {
+        let day = DailyActivity(
+            day: midnight..<(midnight + 86_400), calories: [record(.calories, 600, 26)], steps: [record(.steps, 610, 1100, seconds: 600)],
+            distance: [], missed: [record(.distance, 610, 1000, seconds: 600)], workouts: [], restingRate: 0.02, weightKg: 75
+        )
+        XCTAssertEqual(day.move ?? 0, 20 + 52.5, accuracy: 0.001)
+        XCTAssertEqual(day.exercise, 10)
+    }
+
+    func testEnergyOfWalksIsSavedOnce() {
+        func at(_ id: UInt32, _ type: HealthType, _ minute: Int, _ value: Float) -> HealthRecord {
+            HealthRecord(id: id, type: type, start: UInt32(midnight + minute * 60), duration: 300, value: value)
+        }
+        let calories = [at(1, .calories, 0, 6), at(3, .calories, 10, 30)]
+        let distance = [at(2, .distance, 0, 100), at(4, .distance, 10, 100), at(5, .distance, 30, 100)]
+        let samples = ActiveEnergy.samples(
+            (calories + distance).sorted { $0.id < $1.id }, calories: calories, distance: distance, restingRate: 0.02, weightKg: 100
+        )
+        // The first has no calories for its walk, the second has more than it takes, the third has none at all
+        XCTAssertEqual(samples.map(\.record.id), [1, 3, 5])
+        for (sample, expected) in zip(samples, [7.0, 24, 7]) { XCTAssertEqual(sample.kcal, expected, accuracy: 0.001) }
+    }
+
+    func testOnlyWhatTheWatchMissed() {
+        func steps(_ minute: Int, _ value: Float, seconds: UInt16 = 300) -> HealthRecord { record(.steps, minute, value, seconds: seconds) }
+        // With the watch on: the iPhone counts a little differently, and that isn't another walk
+        XCTAssertTrue(PhoneWalks.missing(phone: [steps(0, 500)], watch: [steps(1, 450)]).isEmpty)
+        // Without it
+        XCTAssertEqual(PhoneWalks.missing(phone: [steps(60, 500)], watch: [steps(0, 450)]).map(\.value), [500])
+        // Put on halfway, a quarter of an hour into it
+        let half = PhoneWalks.missing(phone: [steps(0, 3000, seconds: 1800)], watch: [steps(15, 1500, seconds: 900)])
+        XCTAssertEqual(half.map(\.value), [1500])
+        XCTAssertTrue(PhoneWalks.missing(phone: [], watch: [steps(0, 450)]).isEmpty)
+    }
+
+    func testArchiveShowsButDoesNotKeepPhoneWalks() {
+        var archive = HealthArchive(file: nil)
+        let now = Date(timeIntervalSince1970: Double(midnight + 7200))
+        XCTAssertTrue(archive.add([record(.steps, 0, 450)], upTo: 1, now: now))
+        archive.use(phoneWalks: [.steps: [record(.steps, 0, 500), record(.steps, 60, 300)]])
+        XCTAssertEqual(archive.all(.steps).map(\.value), [450, 300])
+        XCTAssertEqual(archive.records.count, 1)
+        // The watch had them after all, and sends them later
+        var late = record(.steps, 60, 290)
+        late.id = 2
+        XCTAssertTrue(archive.add([late], upTo: 2, now: now))
+        XCTAssertEqual(archive.all(.steps).map(\.value), [450, 290])
     }
 
     func testTheDayClocksGoBack() {
