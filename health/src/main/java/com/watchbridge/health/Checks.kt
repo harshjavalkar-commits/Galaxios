@@ -153,7 +153,7 @@ object Checks {
             .mapNotNullTo(mutableSetOf()) { name -> Concern.entries.firstOrNull { it.name == name } }
         // Moving about spoils the stress reading, not always the pulse
         val pulse = measure(Kind.HRV) ?: measure(Kind.HEART)
-        if (pulse != null) measure(Kind.SKIN)
+        if (pulse != null && Sensors.hasThermometer()) measure(Kind.SKIN)
         val oxygenDue = now - prefs.getLong("oxygen", 0) >= OXYGEN_EVERY_MS || Concern.LOW_OXYGEN in before
         val oxygen = if (pulse != null && oxygenDue) measure(Kind.OXYGEN) else null
 

@@ -2,7 +2,7 @@
 
 Samsung's health sensors on the watch:
 
-- Heart rate, blood oxygen, skin temperature, stress and heart rate variability, and body composition.
+- Heart rate, blood oxygen, skin temperature (not on the Galaxy Watch 4, which has no thermometer), stress and heart rate variability, and body composition.
 - ECG, 30 seconds with a finger on the top button. The iPhone keeps it as a PDF you can share.
 - Guided breathing for 1, 3 or 5 minutes, saved as Mindful Minutes.
 - Automatic Checks (off until you turn them on): heart rate, stress and skin temperature every 15, 30 or 60 minutes and blood oxygen every two hours, with an alert when two checks ten minutes apart are off. Not for medical use.

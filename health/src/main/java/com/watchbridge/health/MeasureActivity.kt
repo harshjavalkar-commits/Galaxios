@@ -420,13 +420,14 @@ private fun Menu(
     var night by remember { mutableStateOf(Night.settings(context)) }
     var checks by remember { mutableStateOf(Checks.isOn(context)) }
     var every by remember { mutableIntStateOf(Checks.minutes(context)) }
+    val thermometer = remember { Sensors.hasThermometer() }
     WatchList("Health") {
-        Kind.entries.filter { it.onDemand }.forEach { kind ->
+        Kind.entries.filter { it.onDemand && (it != Kind.SKIN || thermometer) }.forEach { kind ->
             item { CapsuleButton(kind.title, kind.color()) { onStart(kind) } }
             last[kind]?.let { item { Footnote(stringResource(R.string.measure_last_fmt, it)) } }
         }
         item {
-            SwitchRow("Automatic Checks", checks, "Heart, stress, oxygen, temperature; alerts when something's off") { on ->
+            SwitchRow("Automatic Checks", checks, "Heart, stress, oxygen${if (thermometer) ", temperature" else ""}; alerts when something's off") { on ->
                 checks = on
                 Checks.set(context, on)
                 if (on) onChecks()
@@ -441,7 +442,7 @@ private fun Menu(
         item {
             SwitchRow(
                 "Overnight", night.on,
-                "HRV and temperature, %d:%02d–%d:%02d".format(night.start / 60, night.start % 60, night.end / 60, night.end % 60)
+                "${if (thermometer) "HRV and temperature" else "HRV"}, %d:%02d–%d:%02d".format(night.start / 60, night.start % 60, night.end / 60, night.end % 60)
             ) { on ->
                 night = night.copy(on = on)
                 Night.set(context, night)

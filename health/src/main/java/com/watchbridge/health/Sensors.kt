@@ -266,7 +266,9 @@ class Sensors(private val context: Context) {
                             point.value(ValueKey.HeartRateSet.HEART_RATE)?.takeIf { it in 30..220 }?.let { rates += it }
                             if (locked == 0L) {
                                 locked = System.currentTimeMillis()
-                                beats.clear()   // those before the lock are mostly noise
+                                // Those before the lock are mostly noise. With the screen off they come
+                                // in batches, all in the first point, so the good ones would go too
+                                if (!background) beats.clear()
                             }
                             hint = null
                         }
@@ -439,8 +441,10 @@ class Sensors(private val context: Context) {
                     kind == Kind.BREATHE -> trySend(Measuring.Going(progress(), null))
                     kind == Kind.HRV && locked > 0 && System.currentTimeMillis() - locked >= kind.seconds * 1000L -> {
                         val clean = steady(beats)
-                        if (clean.size < 30) fail("The watch couldn't count enough beats. Sit still and try again")
-                        else finish(buildMap {
+                        if (clean.size < 30) {
+                            Log.i(TAG, "$kind: ${clean.size} steady of ${beats.size} beats, ${rates.size} rates")
+                            fail("The watch couldn't count enough beats. Sit still and try again")
+                        } else finish(buildMap {
                             put("sdnn", sdnn(clean).round1())
                             put("rmssd", rmssd(clean).round1())
                             put("hr", if (rates.isNotEmpty()) rates.average().roundToInt() else (60_000.0 / clean.average()).roundToInt())
@@ -472,6 +476,9 @@ class Sensors(private val context: Context) {
         private const val TAG = "GalaxiosHealth"
 
         const val TAG_PUBLIC = TAG
+
+        /** The Galaxy Watch 4 family (SM-R86x to SM-R89x) has no thermometer. */
+        fun hasThermometer(model: String = android.os.Build.MODEL): Boolean = !model.matches(Regex("SM-R8[6-9].*"))
 
         fun <T> DataPoint.value(key: ValueKey<T>): T? = runCatching { getValue(key) }.getOrNull()
 

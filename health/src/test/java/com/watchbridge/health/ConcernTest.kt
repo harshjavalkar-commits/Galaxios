@@ -4,6 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ConcernTest {
+    @Test fun watch4HasNoThermometer() {
+        for (model in listOf("SM-R870", "SM-R865F", "SM-R890")) assertEquals(false, Sensors.hasThermometer(model))
+        for (model in listOf("SM-R900", "SM-R960", "SM-L310")) assertEquals(true, Sensors.hasThermometer(model))
+    }
+
     private val usual = List(20) { 30f }
     private val none = emptySet<Concern>()
 
