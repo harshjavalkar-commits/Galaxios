@@ -61,8 +61,8 @@ final class WatchLink: NSObject, ObservableObject {
         }
         #endif
         archive = HealthArchive(file: HealthArchive.defaultFile)
-        archive.use(phoneWalks: PhoneWalks.load())
         super.init()
+        archive.use(phoneWalks: PhoneWalks.load())
         watch = WatchSnapshot.load()
         details = UserDefaults.standard.data(forKey: Self.detailsKey)
             .flatMap { try? JSONDecoder().decode(WatchDetails.self, from: $0) }
