@@ -34,6 +34,24 @@
                                         },
                      "versions":  [
                                       {
+                                          "version":  "1.7.0",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-26",
+                                          "localizedDescription":  "**Pixel Watch, by @tusc**\n\nGalaxios now supports Google\u0027s Pixel Watch and other watches with Wear OS 4 or newer. It\u0027s the same Galaxios.apk and Galaxios.ipa for every watch.\n\n- The apps call your watch by its own name, and Apple Health lists it that way too (#6).\n- Samsung\u0027s Touch Sensitivity setting is hidden on other watches (#6).\n- Google Health, if you set it up: sleep stages, blood oxygen, HRV, resting heart rate, breathing rate, cardio fitness and ECGs from a Pixel Watch, copied to the iPhone (#7).\n- Workouts the Pixel tracked itself go to Apple Health too (#8).\n\nThis is new, and nobody has reported on it with a real Pixel Watch yet. If you have one, please open an issue and say what works and what doesn\u0027t. Google Health needs your own free Google Cloud project, and Google asks you to sign in again every 7 days: see docs/google-health.md.\n\nOn a Galaxy Watch, everything works as before.\n\n**Also new**\n\n- install-watch.ps1 checks that the watch really kept the permissions it was given, and tries again if not (#11, found by @AlbinFlankLeon).\n- The setup guide has a way to get Play Store apps on the watch with a borrowed Android phone (#11), and a website you can use instead of the iPhone app (#10, by @mokshchaudhary).\n\n**Updating**\n\nOn the watch: Galaxios \u003e Settings \u003e Updates. On the iPhone: BariStore or SideStore.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.7.0/Galaxios.ipa",
+                                          "size":  1787911,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
+                                          "version":  "1.6.1",
+                                          "buildVersion":  "1",
+                                          "date":  "2026-12-23",
+                                          "localizedDescription":  "**Fixed**\n\n- The watch reconnects by itself, usually within seconds, after Bluetooth was off or you walked out of range. It could get stuck on \"Connecting…\" before (#9, by @MOYUNXUAN4).\n- ECG on the Galaxy Watch6: it finds your heart rate now (#4, by @pedro-canedo), and the PDF shows the real trace instead of a flat line (#9, by @MOYUNXUAN4).\n\n**New**\n\n- A welcome note in both apps for new users. You can set up the watch without an Android phone: see SETUP.md (#5, found by @alangreece89).\n- The ECG shows a rhythm label and how regular it was, on the watch and in the PDF. It\u0027s experimental and has only been tried on a few recordings.\n- Galaxios Health can be switched between English and Chinese.\n\nThe ECG and language parts need Galaxios Health. If you use it, pull the latest code and build it again: see health/README.md. For fitness and wellness only. The ECG is not a medical device, and the label can\u0027t tell you whether you have a heart condition.\n\nIf you\u0027re testing 1.6.0 test 3, stay on that one: the Pixel Watch and Google Health parts aren\u0027t in 1.6.1 yet.\n\n**Updating**\n\nOn the watch: Galaxios \u003e Settings \u003e Updates. On the iPhone: SideStore.",
+                                          "downloadURL":  "https://github.com/sherifrahim/galaxios/releases/download/v1.6.1/Galaxios.ipa",
+                                          "size":  1729528,
+                                          "minOSVersion":  "17.0"
+                                      },
+                                      {
                                           "version":  "1.6.0",
                                           "buildVersion":  "1",
                                           "date":  "2026-12-17",

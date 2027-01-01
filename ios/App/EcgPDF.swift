@@ -12,7 +12,7 @@ enum EcgPDF {
     private static let mm: CGFloat = 72 / 25.4
 
     /// Writes it and returns its name, or nil without a trace.
-    static func write(_ reading: WatchReading, name: String?) -> String? {
+    static func write(_ reading: WatchReading, name: String?, source: String = "the Galaxy Watch's sensor with Galaxios Health") -> String? {
         guard let trace = reading.trace, trace.count > 1000 else { return nil }
         let bytes = [UInt8](trace)
         let microvolts: [Int16] = stride(from: 0, to: bytes.count - 1, by: 2).map {
@@ -26,7 +26,7 @@ enum EcgPDF {
         let page = CGRect(x: 0, y: 0, width: 842, height: 595)   // A4, sideways
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { context in
             context.beginPage()
-            draw(microvolts, hz: hz, reading: reading, name: name, in: page, context: context.cgContext)
+            draw(microvolts, hz: hz, reading: reading, name: name, source: source, in: page, context: context.cgContext)
         }
         do {
             try data.write(to: folder.appending(path: file), options: .atomic)
@@ -36,12 +36,32 @@ enum EcgPDF {
         }
     }
 
-    private static func draw(_ samples: [Int16], hz: Double, reading: WatchReading, name: String?, in page: CGRect, context: CGContext) {
+    private static func draw(
+        _ samples: [Int16], hz: Double, reading: WatchReading, name: String?, source: String, in page: CGRect, context: CGContext
+    ) {
         let margin: CGFloat = 36
         let title: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 17, weight: .semibold)]
         let body: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.darkGray]
         ("ECG" + (name.map { ", \($0)" } ?? "")).draw(at: CGPoint(x: margin, y: margin - 8), withAttributes: title)
+        if let summary = reading.ecgScreeningSummary, let rhythm = reading.ecgRhythm {
+            let color: UIColor = switch rhythm {
+            case .sinus: UIColor(red: 0.09, green: 0.50, blue: 0.24, alpha: 1)
+            case .irregular: UIColor(red: 0.78, green: 0.14, blue: 0.14, alpha: 1)
+            case .borderline, .lowHr, .highHr: UIColor(red: 0.75, green: 0.42, blue: 0.04, alpha: 1)
+            case .inconclusive: UIColor.darkGray
+            }
+            let badgeAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 11, weight: .semibold),
+                .foregroundColor: color
+            ]
+            let size = (summary as NSString).size(withAttributes: badgeAttrs)
+            (summary as NSString).draw(
+                at: CGPoint(x: page.width - margin - size.width, y: margin - 3),
+                withAttributes: badgeAttrs
+            )
+        }
         var facts = [reading.date.formatted(date: .long, time: .shortened)]
+        if let result = reading.result { facts.append(result) }
         if let hr = reading.value("hr") { facts.append("Heart rate about \(Int(hr)) bpm") }
         facts.append("25 mm/s, 10 mm/mV, one lead")
         facts.joined(separator: "   ·   ").draw(at: CGPoint(x: margin, y: margin + 14), withAttributes: body)
@@ -72,7 +92,7 @@ enum EcgPDF {
             path.stroke()
             "\(strip * 10)–\((strip + 1) * 10) s".draw(at: CGPoint(x: box.minX, y: box.maxY + 2), withAttributes: body)
         }
-        let note = "Recorded by the Galaxy Watch's sensor with Galaxios Health, for your own information. It is not a medical "
+        let note = "Recorded by \(source), for your own information. It is not a medical "
             + "device and cannot detect a heart attack. If you feel unwell, call emergency services."
         note.draw(in: CGRect(x: margin, y: page.height - margin - 14, width: page.width - 2 * margin, height: 30), withAttributes: body)
     }

@@ -1,11 +1,17 @@
 package com.watchbridge.service
 
-import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import com.watchbridge.R
 import com.watchbridge.tile.ReconnectActivity
+import com.watchbridge.ui.components.CapsuleButton
+import com.watchbridge.ui.components.Footnote
+import com.watchbridge.ui.components.WatchList
+import com.watchbridge.ui.theme.WatchBridgeTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,10 +50,25 @@ object PhoneSwitch {
     }
 }
 
-/** Invisible activity behind the tile's button (tiles can only start activities). */
-class UseAndroidActivity : Activity() {
+/**
+ * Asks before the iPhone goes quiet, for the button in the app and the one on the tile. Nothing
+ * from the iPhone arrives until it's switched back, so a stray tap must not be enough.
+ */
+class UseAndroidActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        setContent {
+            WatchBridgeTheme {
+                WatchList("Use Android?") {
+                    item { Footnote("No notifications, calls or music from your iPhone until you switch back.") }
+                    item { CapsuleButton("Use Android", icon = R.drawable.ic_swap, onClick = ::switchToAndroid) }
+                    item { CapsuleButton("Cancel", color = null, onClick = ::finish) }
+                }
+            }
+        }
+    }
+
+    private fun switchToAndroid() {
         PhoneSwitch.use(this, PhoneSwitch.Phone.ANDROID)
         Toast.makeText(this, "Using Android", Toast.LENGTH_SHORT).show()
         finish()

@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Left to the release app and Galaxios Health to declare: signed with another key, this one
+         couldn't be installed next to them -->
+    <permission android:name="com.watchbridge.permission.HEALTH_READINGS" tools:node="remove" />
     <!-- No title bar, so that a phone-sized emulator shows what a watch does -->
     <application android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" tools:replace="android:theme">
         <!-- Shows any screen with sample data, for pictures and checks -->

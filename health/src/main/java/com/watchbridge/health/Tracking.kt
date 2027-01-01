@@ -50,6 +50,7 @@ object Galaxios {
     const val ACTION_NIGHT = "com.watchbridge.action.HEALTH_NIGHT"
 
     fun deliver(context: Context, reading: Reading) {
+        if (!Consent.given(context)) return
         if (reading.kind.onDemand || reading.kind == Kind.NIGHT || reading.kind == Kind.SWEAT) {
             context.getSharedPreferences("health", Context.MODE_PRIVATE).edit()
                 .putString("last_${reading.kind.name}", reading.json(withExtra = false).toString()).apply()
@@ -83,9 +84,13 @@ object Night {
         announce(context)
     }
 
+    /** On, and allowed to be. */
+    fun active(context: Context): Settings =
+        settings(context).let { it.copy(on = it.on && Consent.given(context)) }
+
     /** So Galaxios can show it on the iPhone. */
     fun announce(context: Context) = context.sendBroadcast(
-        Intent(Galaxios.ACTION_NIGHT).setPackage(Galaxios.PACKAGE).putExtra("night", settings(context).json().toString()),
+        Intent(Galaxios.ACTION_NIGHT).setPackage(Galaxios.PACKAGE).putExtra("night", active(context).json().toString()),
         Galaxios.PERMISSION
     )
 
@@ -105,7 +110,7 @@ object Night {
     }.timeInMillis
 
     fun schedule(context: Context) {
-        val settings = settings(context)
+        val settings = active(context)
         val alarms = context.getSystemService(AlarmManager::class.java)
         val start = alarm(context, TrackingService.START_NIGHT)
         val stop = alarm(context, TrackingService.STOP_NIGHT)
@@ -186,9 +191,9 @@ class TrackingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Restarted by Android: carry on with the night, if it's still night
-        val action = intent?.action ?: if (Night.isNow(Night.settings(this)) && Night.settings(this).on) START_NIGHT else null
+        val action = intent?.action ?: if (Night.active(this).let { it.on && Night.isNow(it) }) START_NIGHT else null
         when (action) {
-            START_NIGHT -> if (night == null && Night.settings(this).on) {
+            START_NIGHT -> if (night == null && Night.active(this).on) {
                 foreground()
                 night = NightSession(this, sensors).also { scope.launch { it.start() } }
             }
@@ -259,6 +264,10 @@ class TrackingService : Service() {
         fun command(context: Context, action: String, extras: Intent.() -> Unit = {}) {
             val intent = Intent(context, TrackingService::class.java).setAction(action).apply(extras)
             val starts = action == START_NIGHT || action == START_RUN
+            if (starts && !Consent.given(context)) {
+                Log.i(TAG, "Not agreed to yet: nothing is tracked")
+                return
+            }
             if (starts && context.checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED) {
                 Log.w(TAG, "No sensor permission: can't track")
                 return

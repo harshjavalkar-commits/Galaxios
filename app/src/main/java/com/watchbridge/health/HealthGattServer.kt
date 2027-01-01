@@ -53,6 +53,13 @@ class HealthGattServer(private val context: Context) {
         private const val TAG = "HealthGattServer"
         private const val KEY_SUBSCRIPTIONS = "subscriptions"
         private const val DEFAULT_PAYLOAD = 20
+        private const val ATT_NOTIFICATION_HEADER_SIZE = 3
+        private const val MAX_ATTRIBUTE_VALUE_SIZE = 512
+
+        // An MTU of 517 leaves 514 bytes after the notification header, but Android
+        // still rejects any characteristic value longer than the ATT attribute limit.
+        internal fun notificationPayloadSize(mtu: Int): Int =
+            (mtu - ATT_NOTIFICATION_HEADER_SIZE).coerceIn(DEFAULT_PAYLOAD, MAX_ATTRIBUTE_VALUE_SIZE)
         private const val SEND_TIMEOUT_MS = 5_000L
         private const val READ_BATCH = 120
         /** Changes arrive in bursts; wake the iPhone once for all of them. */
@@ -99,6 +106,9 @@ class HealthGattServer(private val context: Context) {
     private val devices = mutableSetOf<BluetoothDevice>()
     @Volatile private var payloadSize = DEFAULT_PAYLOAD
     private var transfer: Job? = null
+
+    /** Notified on a binder thread when a bonded iPhone connects to this GATT server. */
+    var onPhoneConnected: ((BluetoothDevice) -> Unit)? = null
 
     /** A long value is read in pieces, which must all come from the same snapshot. */
     @Volatile private var detailsSnapshot = ByteArray(0)
@@ -268,6 +278,10 @@ class HealthGattServer(private val context: Context) {
     private suspend fun notify(
         device: BluetoothDevice, service: UUID, characteristic: UUID, value: ByteArray
     ): Boolean {
+        if (value.size > MAX_ATTRIBUTE_VALUE_SIZE) {
+            Log.w(TAG, "Skipping oversized GATT notification: ${value.size} bytes for $characteristic")
+            return false
+        }
         if (!isTrusted(device) || !isSubscribed(device, characteristic)) return false
         return sending.withLock {
             val gatt = server ?: return@withLock false
@@ -333,6 +347,9 @@ class HealthGattServer(private val context: Context) {
             }
             updateListening()
             Log.i(TAG, "Phone ${if (connected) "connected" else "disconnected"}")
+            if (connected && isTrusted(device)) {
+                onPhoneConnected?.invoke(device)
+            }
         }
 
         override fun onServiceAdded(status: Int, service: BluetoothGattService) {
@@ -341,7 +358,7 @@ class HealthGattServer(private val context: Context) {
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
-            payloadSize = mtu - 3
+            payloadSize = notificationPayloadSize(mtu)
             Log.i(TAG, "MTU $mtu")
         }
 

@@ -25,6 +25,10 @@ struct HomeView: View {
                     }
                     .buttonStyle(.plain)
                     HealthCard(health: link.health)
+                    // For a Pixel Watch or another with its data at Google. Galaxy Watches have none there
+                    if link.details?.isSamsung == false || GoogleHealthSync.shared.isSignedIn {
+                        GoogleHealthCard(google: .shared)
+                    }
                     ShareCard()
                 }
                 .padding(.horizontal)

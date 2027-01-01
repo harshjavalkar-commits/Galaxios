@@ -151,10 +151,26 @@ extension Data {
 /// Facts about the watch, read as JSON.
 struct WatchDetails: Codable, Equatable {
     var model: String?
+    /// Android's manufacturer, such as "samsung" or "Google". Missing from older watch apps.
+    var maker: String?
     var android: String?
     var app: String?
     var freeMB: Int?
     var totalMB: Int?
     var uptimeS: Int?
     var batteryC: Double?
+
+    /// Google's Pixel Watch, such as the Pixel Watch 5.
+    var isPixel: Bool {
+        maker?.lowercased() == "google" || model?.localizedCaseInsensitiveContains("Pixel") == true
+    }
+
+    /// Older watch apps don't send the maker, and those were all on Galaxy Watches.
+    var isSamsung: Bool { maker.map { $0.lowercased() == "samsung" } ?? !isPixel }
+
+    /// "Galaxy Watch", "Pixel Watch", or "Watch" for any other Wear OS watch.
+    var family: String { isSamsung ? "Galaxy Watch" : isPixel ? "Pixel Watch" : "Watch" }
+
+    /// The maker as Health shows it.
+    var makerName: String? { isSamsung ? "Samsung" : isPixel ? "Google" : maker }
 }

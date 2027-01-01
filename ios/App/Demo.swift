@@ -2,7 +2,8 @@
 import SwiftUI
 
 /// Example data for screenshots: start the app with `-demo home`, `steps`, `heart`, `details`,
-/// `workouts`, `workout`, `graphs`, `records`, `routes`, `watch`, `settings` or `widget`. Debug builds only.
+/// `workouts`, `workout`, `graphs`, `records`, `routes`, `watch`, `settings`, `widget`
+/// or `welcome`. Debug builds only.
 enum Demo {
     private static let argument: String? = {
         let arguments = ProcessInfo.processInfo.arguments
@@ -30,6 +31,7 @@ enum Demo {
         case "watch": AnyView(ControlsView())
         case "settings": AnyView(ControlsView().defaultScrollAnchor(.bottom))
         case "widget": AnyView(widgets)
+        case "welcome": AnyView(WelcomeView {})
         default: nil
         }
     }

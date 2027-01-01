@@ -45,6 +45,7 @@ import com.watchbridge.phone.PhoneBattery
 import com.watchbridge.phone.PhoneLink
 import com.watchbridge.phone.Weather
 import com.watchbridge.service.PhoneSwitch
+import com.watchbridge.service.UseAndroidActivity
 import com.watchbridge.service.WatchBridgeService
 import com.watchbridge.service.switchToIphone
 import com.watchbridge.ui.CameraRemoteActivity
@@ -145,7 +146,7 @@ fun HomeScreen(
                 }
                 CircleButton(R.drawable.ic_camera, "Camera") { open(CameraRemoteActivity::class.java) }
                 CircleButton(R.drawable.ic_swap, "Use with Android") {
-                    PhoneSwitch.use(context, PhoneSwitch.Phone.ANDROID)
+                    open(UseAndroidActivity::class.java)
                 }
             }
         }

@@ -86,7 +86,7 @@ final class WatchLink: NSObject, ObservableObject {
 
     func turnOnHealth() async {
         await health.turnOn()
-        await health.export(archive, watch: details?.model)
+        await health.export(archive, watch: details)
     }
 
     // MARK: Finding the watch
@@ -160,6 +160,7 @@ final class WatchLink: NSObject, ObservableObject {
     private func handle(_ new: SyncProtocol.Status) {
         status = new
         var snapshot = watch ?? WatchSnapshot()
+        if let details { snapshot.name = details.family }
         snapshot.battery = new.battery
         snapshot.isCharging = new.isCharging
         snapshot.isOnWrist = new.isOnWrist
@@ -222,7 +223,7 @@ final class WatchLink: NSObject, ObservableObject {
             let background = UIApplication.shared.beginBackgroundTask()
             onRecords?()
             Task {
-                await health.export(archive, watch: details?.model)
+                await health.export(archive, watch: details)
                 UIApplication.shared.endBackgroundTask(background)
                 requestRecords()
             }

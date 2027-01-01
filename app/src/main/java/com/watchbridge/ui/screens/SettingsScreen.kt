@@ -132,7 +132,7 @@ private fun MainSettings(settings: SettingsManager, onOpen: (Page) -> Unit) {
             }
         }
         if (WatchSettings.canWriteSecure(context)) item {
-            SwitchRow("Hide \u201CNo Phone\u201D Icon", hidesIcon, "Samsung shows it without an Android phone") { on ->
+            SwitchRow("Hide \u201CNo Phone\u201D Icon", hidesIcon, "The watch shows it without an Android phone") { on ->
                 hidesIcon = on
                 WatchSettings.setHidesDisconnectedIcon(context, on)
             }

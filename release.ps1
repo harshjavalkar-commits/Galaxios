@@ -18,8 +18,9 @@ if (git status --porcelain) { Write-Host 'Commit your changes first.' -Foregroun
 & .\build.ps1
 Stop-IfFailed 'The watch app did not build.'
 
-$run = gh run list --repo $Repo --workflow ios.yml --branch main --limit 1 --json databaseId,conclusion,headSha | ConvertFrom-Json
-if ($run.conclusion -ne 'success') { Write-Host 'The last iPhone build on GitHub has not succeeded (yet).' -ForegroundColor Red; exit 1 }
+# From any branch: the check below makes sure it has the same iPhone code
+$run = gh run list --repo $Repo --workflow ios.yml --status success --limit 1 --json databaseId,headSha | ConvertFrom-Json
+if (-not $run) { Write-Host 'No iPhone build on GitHub has succeeded (yet).' -ForegroundColor Red; exit 1 }
 git diff --quiet $run.headSha HEAD -- ios
 Stop-IfFailed 'The iPhone app changed after its last build. Push, and wait for the new one.'
 $folder = Join-Path $env:TEMP "galaxios-$version"

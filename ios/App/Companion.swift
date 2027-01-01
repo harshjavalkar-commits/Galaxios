@@ -16,8 +16,9 @@ final class Companion: ObservableObject {
     let shortcuts = ShortcutRunner()
     /// Samsung's sensors on the watch, through Galaxios Health.
     let readings = WatchReadings()
-    /// From Health, for body composition on the watch.
-    private var profile: [String: Any]?
+    /// From manual Body Profile or Apple Health, for body composition on the watch.
+    @Published private(set) var bodyProfile: BodyProfile? = BodyProfile.load()
+    private var profile: [String: Any]? = BodyProfile.load()?.json
     let finder = PhoneFinder()
     let camera = RemoteCamera()
 
@@ -160,12 +161,34 @@ final class Companion: ObservableObject {
             Alerts.remove(Alerts.camera)
             showsCamera = true
         }
+        // Pixel ECGs from Google Health join the Galaxy Watch's, as PDFs. Their heart rate is
+        // already in Health: GoogleHealthSync saved it.
+        GoogleHealthSync.shared.onECG = { [weak self] json in
+            guard let self, var reading = WatchReading(json),
+                  !self.readings.history.contains(where: { $0.id == reading.id }) else { return }
+            reading.pdf = EcgPDF.write(reading, name: "Pixel Watch", source: "the Pixel Watch, through Google Health")
+            self.readings.add(reading)
+        }
+        Task { await GoogleHealthSync.shared.syncIfDue() }
         Task {
             if link.health.shouldAskAgain { await link.turnOnHealth() }
-            let profile = await link.health.profile()
-            if (profile.map { NSDictionary(dictionary: $0) }) != (self.profile.map { NSDictionary(dictionary: $0) }) {
-                self.profile = profile
-                hello()
+            let hkProfile: BodyProfile?
+            if self.bodyProfile?.manuallyEdited == true {
+                hkProfile = nil
+            } else {
+                hkProfile = await link.health.profile().flatMap { BodyProfile(dictionary: $0, manuallyEdited: false) }
+            }
+            if let resolved = BodyProfile.resolve(local: self.bodyProfile, health: hkProfile) {
+                let profileChanged = self.bodyProfile.map { !$0.hasSameMeasurements(as: resolved) } ?? true
+                if profileChanged {
+                    self.bodyProfile = resolved
+                    resolved.save()
+                }
+                let current = resolved.json
+                if (self.profile.map { NSDictionary(dictionary: $0) }) != NSDictionary(dictionary: current) {
+                    self.profile = current
+                    hello()
+                }
             }
             await agenda.refresh()
             await faith.refresh()
@@ -228,10 +251,18 @@ final class Companion: ObservableObject {
             if reading.kind == .ecg, reading.trace != nil {
                 reading.pdf = EcgPDF.write(reading, name: link.watch?.name)
             }
+            if let fromWatch = BodyProfile(
+                reading: reading,
+                manuallyEdited: bodyProfile?.manuallyEdited ?? false
+            ), bodyProfile.map({ !$0.hasSameMeasurements(as: fromWatch) }) ?? true {
+                bodyProfile = fromWatch
+                fromWatch.save()
+                profile = fromWatch.json
+            }
             readings.add(reading)
             Task {
                 // Health first: the watch keeps sending it until the iPhone says it's saved
-                if await link.health.save(reading: reading, watch: link.details?.model) {
+                if await link.health.save(reading: reading, watch: link.details) {
                     link.send(Message.json("gotReading", ["id": reading.id]))
                 }
             }
@@ -325,7 +356,7 @@ final class Companion: ObservableObject {
 
     func saveToHealth() async {
         for workout in library.workouts where library.notes[workout.id]?.isSavedToHealth != true {
-            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details?.model)
+            guard await link.health.save(workout, name: library.name(of: workout), watch: link.details)
             else { return }
             library.update(workout.id) { $0.isSavedToHealth = true }
         }
@@ -376,6 +407,35 @@ final class Companion: ObservableObject {
     /// Overnight tracking in Galaxios Health.
     func setNight(_ settings: NightSettings) {
         if link.send(Message.json("night", settings.json)) { night = settings }
+    }
+
+    /// Updates the local body profile (height, weight, sex, age) by hand and pushes it to the watch.
+    func updateBodyProfile(_ updated: BodyProfile) {
+        guard updated.isValid else { return }
+        var manual = updated
+        manual.manuallyEdited = true
+        bodyProfile = manual
+        manual.save()
+        profile = manual.json
+        hello()
+    }
+
+    /// Resumes automatic height/weight updates from Apple Health when available.
+    func syncBodyProfileFromHealth() {
+        Task {
+            if var current = bodyProfile {
+                current.manuallyEdited = false
+                bodyProfile = current
+                current.save()
+            }
+            if let hkDict = await link.health.profile(),
+               let hkProfile = BodyProfile(dictionary: hkDict, manuallyEdited: false) {
+                bodyProfile = hkProfile
+                hkProfile.save()
+                profile = hkProfile.json
+                hello()
+            }
+        }
     }
 
     /// Brings the measurement up on the watch. [minutes]: for breathing.

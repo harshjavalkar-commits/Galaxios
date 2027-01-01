@@ -1,5 +1,6 @@
 package com.watchbridge.phone
 
+import com.watchbridge.health.HealthGattServer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -18,6 +19,20 @@ class FramingTest {
         assertNull(joiner.add(pieces[0]))
         assertNull(joiner.add(pieces[1]))
         assertArrayEquals("hello".toByteArray(), joiner.add(pieces[2]))
+    }
+
+    @Test
+    fun largestGattMtuStillFitsTheAttributeLimit() {
+        assertEquals(20, HealthGattServer.notificationPayloadSize(23))
+        assertEquals(182, HealthGattServer.notificationPayloadSize(185))
+
+        val message = ByteArray(1024) { it.toByte() }
+        val pieces = Framing.split(message, HealthGattServer.notificationPayloadSize(517))
+        assertEquals(listOf(512, 512, 3), pieces.map { it.size })
+
+        val joiner = Framing.Joiner(message.size + 1)
+        pieces.dropLast(1).forEach { assertNull(joiner.add(it)) }
+        assertArrayEquals(message, joiner.add(pieces.last()))
     }
 
     @Test

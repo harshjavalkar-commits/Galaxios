@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import com.watchbridge.notification.CallNotificationHandler
 import com.watchbridge.notification.NotificationActionReceiver
 import com.watchbridge.notification.NotificationRenderer
 import com.watchbridge.phone.PhoneLink
+import com.watchbridge.phone.WatchModel
 import com.watchbridge.settings.SettingsManager
 import com.watchbridge.tile.ConnectionTileService
 import com.watchbridge.tile.MediaTileService
@@ -85,12 +87,14 @@ class WatchBridgeService : Service() {
         /** How long the iPhone app may take to say whether it is charging. */
         private const val PHONE_BATTERY_ANSWER_MS = 4_000L
 
-        /** How often the watchdog checks for a silently dead background connect. */
-        private const val WATCHDOG_INTERVAL_MS = 60_000L
-        /** WAITING_FOR_PHONE for this long → assume the background connect died; kick. */
-        private const val WATCHDOG_STUCK_MS = 4 * 60_000L
+        /** How often the watchdog checks for a silently dead or stalled reconnect. */
+        private const val WATCHDOG_INTERVAL_MS = 30_000L
+        /** Restart a stalled reconnect after this long in the background. */
+        private const val WATCHDOG_STUCK_MS = 90_000L
         /** Screen-on nudge uses a shorter fuse: the user is looking at a stale watch. */
-        private const val WATCHDOG_SCREEN_ON_STUCK_MS = 60_000L
+        private const val WATCHDOG_SCREEN_ON_STUCK_MS = 10_000L
+        /** Minimum interval between GATT server restarts when nudging the iPhone to reconnect. */
+        private const val GATT_REFRESH_COOLDOWN_MS = 30_000L
 
         const val ACTION_START = "com.watchbridge.service.START"
         const val ACTION_STOP = "com.watchbridge.service.STOP"
@@ -126,8 +130,9 @@ class WatchBridgeService : Service() {
     private var healthServer: HealthGattServer? = null
 
     /** When the state machine last changed state; the watchdog measures stuckness from it. */
-    @Volatile
-    private var lastStateChangeMs = System.currentTimeMillis()
+    private var lastObservedState = ConnectionStateMachine.State.IDLE
+    private var lastStateChangeMs = SystemClock.elapsedRealtime()
+    private var lastGattRefreshMs = 0L
 
     /** Screen-on nudge: the user just raised their wrist — recover right now, not in minutes. */
     private val screenOnReceiver = object : BroadcastReceiver() {
@@ -136,12 +141,7 @@ class WatchBridgeService : Service() {
             // The morning card, the first time the screen comes on each day
             serviceScope.launch(Dispatchers.IO) { com.watchbridge.phone.Morning.onScreenOn(context) }
             val sm = stateMachine ?: return
-            if (sm.state.value == ConnectionStateMachine.State.WAITING_FOR_PHONE &&
-                System.currentTimeMillis() - lastStateChangeMs >= WATCHDOG_SCREEN_ON_STUCK_MS
-            ) {
-                Log.i(TAG, "Screen-on nudge: kicking stale background connect")
-                sm.kickReconnect()
-            }
+            kickStalledReconnect(sm, WATCHDOG_SCREEN_ON_STUCK_MS)
         }
     }
 
@@ -255,9 +255,10 @@ class WatchBridgeService : Service() {
         // Bluetooth may already be off when the service starts (e.g. at boot)
         sm.onBluetoothStateChanged(enabled = bondMgr.isBluetoothEnabled())
 
-        serviceScope.launch {
+        serviceScope.launch(Dispatchers.Main) {
             sm.state.collect { state ->
-                lastStateChangeMs = System.currentTimeMillis()
+                lastObservedState = state
+                lastStateChangeMs = SystemClock.elapsedRealtime()
                 keepAwake(state)
                 val status = when (state) {
                     ConnectionStateMachine.State.IDLE -> "Not connected"
@@ -351,24 +352,41 @@ class WatchBridgeService : Service() {
             }.collect { sessionBridge.update(it) }
         }
 
-        // Watchdog: Android's background connect dies silently when the iPhone rotates its
-        // BLE address, leaving WAITING_FOR_PHONE forever with the phone in range. Kick the
-        // state machine when that state has visibly outlived the rotation interval.
-        serviceScope.launch {
+        // Recover a stalled background connection or a temporarily missing paired device.
+        serviceScope.launch(Dispatchers.Main) {
             while (true) {
                 delay(WATCHDOG_INTERVAL_MS)
-                if (sm.state.value == ConnectionStateMachine.State.WAITING_FOR_PHONE &&
-                    System.currentTimeMillis() - lastStateChangeMs >= WATCHDOG_STUCK_MS
-                ) {
-                    Log.i(TAG, "Watchdog: WAITING_FOR_PHONE too long, kicking reconnect")
-                    sm.kickReconnect()
-                }
+                kickStalledReconnect(sm, WATCHDOG_STUCK_MS)
             }
         }
         registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
 
         // Before the phone connects, so it finds the health and battery services right away
-        healthServer = HealthGattServer(this).apply { start() }
+        healthServer = HealthGattServer(this).apply {
+            onPhoneConnected = { device ->
+                serviceScope.launch(Dispatchers.Main) {
+                    if (!PhoneSwitch.isAndroid(this@WatchBridgeService)) {
+                        sm.onPhoneReachedServer(device)
+                    }
+                }
+            }
+            start()
+        }
+        sm.onForceRefreshServer = {
+            val now = SystemClock.elapsedRealtime()
+            if (bondMgr.isBluetoothEnabled() &&
+                !PhoneSwitch.isAndroid(this@WatchBridgeService) &&
+                now - lastGattRefreshMs >= GATT_REFRESH_COOLDOWN_MS
+            ) {
+                lastGattRefreshMs = now
+                Log.i(TAG, "Refreshing HealthGattServer to wake iPhone WatchLink")
+                serviceScope.launch(Dispatchers.IO) {
+                    healthServer?.stop()
+                    delay(150)
+                    if (bondMgr.isBluetoothEnabled()) healthServer?.start()
+                }
+            }
+        }
         serviceScope.launch(Dispatchers.Main) {
             PhoneSwitch.current(this@WatchBridgeService).collect { phone ->
                 Log.i(TAG, "Using: $phone")
@@ -442,8 +460,14 @@ class WatchBridgeService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification(lastStatus))
 
         when (intent?.action) {
+            null -> {
+                // Android recreates a sticky service with no intent after killing its process.
+                if (intent == null && !PhoneSwitch.isAndroid(this)) {
+                    stateMachine?.autoConnectToBonded()
+                }
+            }
             ACTION_CONNECT_BONDED -> {
-                stateMachine?.autoConnectToBonded()
+                stateMachine?.autoConnectToBonded(force = true)
             }
             ACTION_START_ADVERTISING -> {
                 val adv = advertiser
@@ -463,6 +487,24 @@ class WatchBridgeService : Service() {
         }
 
         return START_STICKY
+    }
+
+    private fun kickStalledReconnect(sm: ConnectionStateMachine, staleAfterMs: Long) {
+        if (PhoneSwitch.isAndroid(this)) return
+        val state = sm.state.value
+        if (state != lastObservedState) return
+        if (state != ConnectionStateMachine.State.WAITING_FOR_PHONE &&
+            state != ConnectionStateMachine.State.WAITING_TO_RECONNECT &&
+            state != ConnectionStateMachine.State.CONNECTING &&
+            state != ConnectionStateMachine.State.CONNECTED &&
+            state != ConnectionStateMachine.State.RECONNECTING &&
+            state != ConnectionStateMachine.State.DISCONNECTED &&
+            state != ConnectionStateMachine.State.FAILED
+        ) return
+        if (SystemClock.elapsedRealtime() - lastStateChangeMs >= staleAfterMs) {
+            Log.i(TAG, "Watchdog: $state stalled for >=${staleAfterMs}ms, kicking fresh reconnect")
+            sm.kickReconnect()
+        }
     }
 
     override fun onDestroy() {
@@ -580,11 +622,11 @@ class WatchBridgeService : Service() {
         val notification = NotificationCompat.Builder(this, WatchBridgeApp.CONNECTION_ALERTS_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_phone)
             .setContentTitle("Calls ring on the iPhone only")
-            .setContentText("On the iPhone: Settings > Bluetooth > tap Galaxy Watch")
+            .setContentText("On the iPhone: Settings > Bluetooth > tap ${WatchModel.family}")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
                     "The iPhone has disconnected calls from the watch. To talk on the watch again, " +
-                        "open Settings > Bluetooth on the iPhone and tap Galaxy Watch. Until then, " +
+                        "open Settings > Bluetooth on the iPhone and tap ${WatchModel.family}. Until then, " +
                         "answering on the watch answers on the iPhone."
                 )
             )

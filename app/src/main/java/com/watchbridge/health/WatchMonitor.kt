@@ -85,6 +85,7 @@ class WatchMonitor(private val context: Context) {
             ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         val json = JSONObject()
             .put("model", Build.MODEL)
+            .put("maker", Build.MANUFACTURER)
             .put("android", Build.VERSION.RELEASE)
             .put("app", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
             .put("freeMB", storage.availableBytes / 1_048_576)

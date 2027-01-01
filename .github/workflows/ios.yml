@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -58,7 +58,7 @@ jobs:
           xcrun simctl install "$SIM" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/Galaxios.app"
           for look in light dark; do
             xcrun simctl ui "$SIM" appearance $look
-            for screen in home steps heart details workouts workout graphs records routes watch settings widget; do
+            for screen in home steps heart details workouts workout graphs records routes watch settings widget welcome; do
               xcrun simctl launch --terminate-running-process "$SIM" com.watchbridge.companion -demo $screen
               # Maps take a while to load
               case $screen in workouts|workout|routes) sleep 15;; *) sleep 6;; esac

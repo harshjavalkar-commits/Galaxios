@@ -276,3 +276,28 @@ final class TrainingSnapshotTests: XCTestCase {
         XCTAssertEqual(training.distances(endingOn: .distantFuture), Array(repeating: 0, count: 7))
     }
 }
+
+final class EcgReadingTests: XCTestCase {
+    func testParsesRhythmAndRegularity() throws {
+        let reading = try XCTUnwrap(WatchReading([
+            "id": "ecg-1",
+            "kind": "ecg",
+            "at": 1_765_324_800.0,
+            "hr": 61,
+            "rhythm": 1,
+            "regularity": 92
+        ]))
+        XCTAssertEqual(reading.ecgRhythm, .sinus)
+        XCTAssertEqual(reading.ecgScreeningSummary, "Regular Rhythm (Sinus Tendency) · Regularity 92%")
+        XCTAssertEqual(reading.detail, "Regular Rhythm (Sinus Tendency) · Regularity 92%")
+
+        let legacy = try XCTUnwrap(WatchReading([
+            "id": "ecg-legacy",
+            "kind": "ecg",
+            "at": 1_765_324_800.0,
+            "hr": 65
+        ]))
+        XCTAssertNil(legacy.ecgRhythm)
+        XCTAssertEqual(legacy.detail, "30 seconds, one lead")
+    }
+}

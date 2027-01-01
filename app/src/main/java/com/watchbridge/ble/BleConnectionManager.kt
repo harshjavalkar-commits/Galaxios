@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.MainThread
 import com.watchbridge.ams.AmsConstants
 import com.watchbridge.ancs.AncsConstants
 import com.watchbridge.phone.PhoneBattery
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import no.nordicsemi.android.ble.BleManager
 import no.nordicsemi.android.ble.ConnectionPriorityRequest
+import no.nordicsemi.android.ble.observer.ConnectionObserver
 import java.util.UUID
 
 /**
@@ -107,6 +109,27 @@ class BleConnectionManager(
     private var onAmsReady: (() -> Unit)? = null
     private var onAmsRemoteCommands: ((ByteArray) -> Unit)? = null
     private var onAmsEntityUpdate: ((ByteArray) -> Unit)? = null
+
+    init {
+        setConnectionObserver(object : ConnectionObserver {
+            override fun onDeviceConnecting(device: BluetoothDevice) {}
+            override fun onDeviceConnected(device: BluetoothDevice) {}
+            override fun onDeviceFailedToConnect(device: BluetoothDevice, reason: Int) {}
+            override fun onDeviceReady(device: BluetoothDevice) {}
+            override fun onDeviceDisconnecting(device: BluetoothDevice) {}
+            override fun onDeviceDisconnected(device: BluetoothDevice, reason: Int) {
+                // Nordic does not invoke onServicesInvalidated() a second time on disconnect if
+                // services were already invalidated right before the link dropped (e.g. iOS
+                // sending onServiceChanged() just before turning Bluetooth off). Always move to
+                // DISCONNECTED here so the state machine cannot freeze in State.CONNECTED.
+                clearSessionState()
+                refreshedServices = false
+                if (_connectionState.value != ConnectionState.DISCONNECTED) {
+                    _connectionState.value = ConnectionState.DISCONNECTED
+                }
+            }
+        })
+    }
 
     override fun log(priority: Int, message: String) {
         Log.println(priority, TAG, message)
@@ -609,7 +632,7 @@ class BleConnectionManager(
         writeAmsSubscriptions(entityUpdate)
     }
 
-    override fun onServicesInvalidated() {
+    private fun clearSessionState() {
         notificationSourceChar = null
         controlPointChar = null
         dataSourceChar = null
@@ -622,6 +645,10 @@ class BleConnectionManager(
         currentGatt = null
         cancelBondTimeout()
         unregisterBondReceiver()
+    }
+
+    override fun onServicesInvalidated() {
+        clearSessionState()
         if (isConnected) {
             // Only the services are out of date; the library looks them up again by itself
             _connectionState.value = ConnectionState.DISCOVERING_SERVICES
@@ -684,13 +711,14 @@ class BleConnectionManager(
             .enqueue()
     }
 
-    /** Bumped on every new connection attempt, so failures of superseded attempts are ignored. */
+    /** Bumped before canceling or replacing a connection attempt on the main thread. */
     private var connectGeneration = 0
 
     /**
      * Direct connection attempt: fast, but gives up if the iPhone isn't reachable right now.
      * [onFailed] is called if this attempt fails (and wasn't superseded by a newer one).
      */
+    @MainThread
     fun connectToDevice(device: BluetoothDevice, onFailed: () -> Unit = {}) {
         enqueueConnect(device, background = false, onFailed = onFailed)
     }
@@ -700,42 +728,39 @@ class BleConnectionManager(
      * try, Nordic hands over to Android's autoConnect: a low-power wait with no timeout that
      * connects as soon as the iPhone is back in range.
      */
+    @MainThread
     fun connectInBackground(device: BluetoothDevice, onFailed: () -> Unit = {}) {
         enqueueConnect(device, background = true, onFailed = onFailed)
     }
 
     private fun enqueueConnect(device: BluetoothDevice, background: Boolean, onFailed: () -> Unit) {
-        // Run on the main thread so cancelQueue() and the new request stay in order.
-        mainHandler.post {
-            // A pending background attempt blocks Nordic's queue (it never times out),
-            // so drop it first — otherwise this request would never run.
-            cancelQueue()
+        val generation = ++connectGeneration
+        // Canceling a pending Nordic request can call its failure callback.
+        cancelQueue()
 
-            val generation = ++connectGeneration
-            _connectionState.value = ConnectionState.CONNECTING
-            Log.i(TAG, "Attempting ${if (background) "background" else "direct"} connection to ${device.address}...")
+        _connectionState.value = ConnectionState.CONNECTING
+        Log.i(TAG, "Attempting ${if (background) "background" else "direct"} connection to ${device.address}...")
 
-            val request = connect(device)
-            if (background) {
-                request.useAutoConnect(true)
-            } else {
-                request
-                    .retry(2, 500)       // 2 retries with 500ms delay
-                    .timeout(15000)      // 15s timeout — bonding can take time
-                    .useAutoConnect(false)
-            }
+        val request = connect(device)
+        if (background) {
+            request.useAutoConnect(true)
+        } else {
             request
-                .done {
-                    Log.i(TAG, "Connected to ${device.address}")
-                }
-                .fail { _, status ->
-                    if (generation != connectGeneration) return@fail
-                    Log.e(TAG, "Connection failed to ${device.address} with status: $status")
-                    _connectionState.value = ConnectionState.DISCONNECTED
-                    onFailed()
-                }
-                .enqueue()
+                .retry(2, 500)       // 2 retries with 500ms delay
+                .timeout(15000)      // 15s timeout — bonding can take time
+                .useAutoConnect(false)
         }
+        request
+            .done {
+                Log.i(TAG, "Connected to ${device.address}")
+            }
+            .fail { _, status ->
+                if (generation != connectGeneration) return@fail
+                Log.e(TAG, "Connection failed to ${device.address} with status: $status")
+                _connectionState.value = ConnectionState.DISCONNECTED
+                onFailed()
+            }
+            .enqueue()
     }
 
     /**
@@ -743,7 +768,10 @@ class BleConnectionManager(
      * Uses autoConnect since the device is already in range at the link layer.
      * Longer timeout and more retries to accommodate bonding during this phase.
      */
+    @MainThread
     fun connectAfterIncoming(device: BluetoothDevice) {
+        val generation = ++connectGeneration
+        cancelQueue()
         _connectionState.value = ConnectionState.CONNECTING
         Log.i(TAG, "Connecting after incoming connection from ${device.address}...")
         connect(device)
@@ -754,18 +782,19 @@ class BleConnectionManager(
                 Log.i(TAG, "Connected after incoming from ${device.address}")
             }
             .fail { _, status ->
+                if (generation != connectGeneration) return@fail
                 Log.e(TAG, "Connection failed after incoming from ${device.address} with status: $status")
                 _connectionState.value = ConnectionState.DISCONNECTED
             }
             .enqueue()
     }
 
+    @MainThread
     fun disconnectDevice() {
+        ++connectGeneration
         _connectionState.value = ConnectionState.DISCONNECTING
-        mainHandler.post {
-            // disconnect() alone can't stop a pending background attempt (it waits in the queue)
-            cancelQueue()
-            disconnect().enqueue()
-        }
+        // disconnect() alone can't stop a pending background attempt (it waits in the queue)
+        cancelQueue()
+        disconnect().enqueue()
     }
 }

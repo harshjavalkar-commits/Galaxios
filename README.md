@@ -5,7 +5,7 @@
 
 Samsung's newer watches officially don't work with an iPhone. Galaxios is two apps that make them: one on the watch, which is enough for notifications, calls and music, and an optional one on the iPhone for everything else.
 
-> **Not an official product.** Galaxios has nothing to do with Samsung or Apple. It isn't in any store: you install both apps yourself, from a computer. It has been used on a Galaxy Watch7, and a user reports a Galaxy Watch6 Classic on Wear OS 6 works too. Other watches with Wear OS 4 or newer should work; if you try one, open an issue and say how it went.
+> **Not an official product.** Galaxios has nothing to do with Samsung or Apple. It isn't in any store: you install both apps yourself, from a computer. It has been used on a Galaxy Watch7, and users report that a Watch4, a Watch6 Classic and a Watch8 work too. Other watches with Wear OS 4 or newer should work, including Google's Pixel Watch 5, which nobody has reported on yet: the watch app only uses standard Bluetooth and Wear OS, and leaves out the few Samsung-only settings on other watches. Galaxios Health needs Samsung's sensors, so it is for Galaxy Watches only. If you try another watch, open an issue and say how it went.
 
 ## What works
 
@@ -18,7 +18,7 @@ Samsung's newer watches officially don't work with an iPhone. Galaxios is two ap
 - Music: what's playing, play and pause, skip, volume.
 - A shutter button for the iPhone's camera, and a rest timer.
 - Choose which iPhone apps may reach your wrist.
-- It reconnects by itself, and switches between an iPhone and an Android phone with one tap.
+- It reconnects by itself, and switches between an iPhone and an Android phone from the watch.
 - No "no phone" icon on the watch face while the iPhone is connected.
 - The watch tells you when its clock or time zone doesn't match the iPhone's.
 
@@ -49,6 +49,10 @@ Samsung's newer watches officially don't work with an iPhone. Galaxios is two ap
 
 Samsung's sensors on the watch: heart rate, blood oxygen, skin temperature, HRV and stress, body composition, ECG (a PDF on the iPhone), guided breathing (Mindful Minutes), overnight HRV and wrist temperature, and sweat loss on runs. Start a measurement on the watch or from the iPhone; readings go to Apple Health, with history, a widget and Siri. It's a separate watch app that you build yourself, because Samsung lets only its partners distribute apps that use these sensors: see [health/README.md](health/README.md).
 
+**With a Pixel Watch**
+
+The iPhone app can copy sleep stages, blood oxygen, HRV, ECGs and the workouts the Pixel tracked itself from Google Health to Apple Health. It's off until you set it up with your own Google Cloud project: see [docs/google-health.md](docs/google-health.md). It's new, and nobody has reported on it with a real Pixel Watch yet.
+
 ## What doesn't
 
 - **Blood pressure and sleep stages.** Samsung keeps those to its own app. ECG, blood oxygen and the other sensors need Galaxios Health, above.
@@ -61,9 +65,11 @@ Samsung's sensors on the watch: heart rate, blood oxygen, skin temperature, HRV 
 
 **[SETUP.md](SETUP.md)** takes you through it. You need:
 
-- a Galaxy Watch that has been set up once with any Android phone,
+- a Galaxy Watch. You can set it up with any Android phone, or [without one](SETUP.md#no-android-phone),
 - a computer, for the first install,
-- for the iPhone app, iOS 17 or newer and an Apple ID. A free one works, but Apple then lets the app run for 7 days at a time; SideStore renews it on the iPhone.
+- for the iPhone app, iOS 17 or newer and an Apple ID. A free one works, but Apple then lets the app run for 7 days at a time; [BariStore](SETUP.md#update-it-without-the-pc) renews it on the iPhone.
+
+Don't want to sideload an iPhone app? There's an unofficial [website by mokshchaudhary](SETUP.md#dont-want-to-install-an-iphone-app-use-a-website) that shows your health data and workouts in Safari. You set it up yourself, and the watch app is still needed.
 
 Both apps are on the [releases page](https://github.com/sherifrahim/galaxios/releases/latest).
 
@@ -73,11 +79,18 @@ iOS offers notifications (ANCS) and media controls (AMS) to any Bluetooth device
 
 ## Your data
 
+**I don't take any of your data**, and I never get to see it.
+
 Galaxios has no account, server, ads or tracking. The watch and the iPhone talk directly to each other: contacts, calls, messages and shared files only travel between them, over Bluetooth. These are the only things that go online:
 
 - The watch gets the icon and name of an app it doesn't know yet from the App Store, and looks for updates here on GitHub.
-- If you turn on the verse, the iPhone gets it from [AlQuran Cloud](https://alquran.cloud), once a day. Nothing about you is sent: only which verse. Prayer times are worked out on the iPhone from your approximate location, which never leaves it.
-- The iPhone gets the day's verse from [AlQuran Cloud](https://alquran.cloud), once a day. Nothing about you is sent: only which verse.
+- If you turn on the weather, the iPhone sends your location, rounded to about a kilometre, to [Open-Meteo](https://open-meteo.com).
+- If you turn on the verse, the iPhone gets it from [AlQuran Cloud](https://alquran.cloud), once a day. Nothing about you is sent: only which verse. Prayer times are worked out on the iPhone from your approximate location.
+- If you set up Google Health for a Pixel Watch, the iPhone gets your health data from your own Google account, with a sign-in only you have. Nothing is sent to anyone else.
+
+The same goes for Galaxios Health. It reads the watch's sensors through Samsung's Health Sensor SDK and sends the readings only to your own iPhone. I make the app, not Samsung.
+
+The [privacy policy](PRIVACY.md) has the details, also [in Chinese](PRIVACY.zh-CN.md).
 
 ## Build it yourself
 

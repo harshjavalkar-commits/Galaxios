@@ -1,5 +1,5 @@
 <#
-Installs Galaxios on a Galaxy Watch (Wear OS) over Wi-Fi and gives it the permissions it needs.
+Installs Galaxios on a Galaxy Watch, Pixel Watch or other Wear OS watch over Wi-Fi and gives it the permissions it needs.
 
   powershell -ExecutionPolicy Bypass -File .\install-watch.ps1
 
@@ -52,6 +52,7 @@ if ($watches.Count -eq 0) {
 
 On the watch (same Wi-Fi as this PC):
   1. Settings > About watch > Software information > tap "Software version" until developer mode turns on
+     (Pixel Watch: Settings > System > About > Versions > tap "Build number" seven times)
   2. Settings > Developer options > turn on ADB debugging, then Wireless debugging
   3. In Wireless debugging, tap "Pair new device"
 '@
@@ -82,10 +83,16 @@ if ($LASTEXITCODE -ne 0) {
 
 # --- permissions ---
 Write-Host 'Allowing Bluetooth, notifications, answering calls, health sensors, location for workouts and Do Not Disturb.'
-foreach ($name in 'BLUETOOTH_CONNECT', 'BLUETOOTH_SCAN', 'BLUETOOTH_ADVERTISE', 'POST_NOTIFICATIONS', 'READ_PHONE_STATE', 'ANSWER_PHONE_CALLS') {
-    & $Adb -s $watch shell pm grant $Package "android.permission.$name"
-    if ($LASTEXITCODE -ne 0) { Write-Host "Could not grant $name. Accept it on the watch instead." -ForegroundColor Yellow }
+# Right after installing, a grant can be lost without an error (seen on a Watch8), so check and try again
+$needed = 'BLUETOOTH_CONNECT', 'BLUETOOTH_SCAN', 'BLUETOOTH_ADVERTISE', 'POST_NOTIFICATIONS', 'READ_PHONE_STATE', 'ANSWER_PHONE_CALLS'
+foreach ($try in 1..3) {
+    foreach ($name in $needed) { & $Adb -s $watch shell "pm grant $Package android.permission.$name 2>/dev/null" }
+    $state = "$(& $Adb -s $watch shell dumpsys package $Package)"
+    $needed = @($needed | Where-Object { $state -notmatch "android\.permission\.${_}: granted=true" })
+    if ($needed.Count -eq 0) { break }
+    Start-Sleep -Seconds 2
 }
+foreach ($name in $needed) { Write-Host "Could not grant $name. Accept it on the watch instead." -ForegroundColor Yellow }
 # Steps and heart rate. The health.* names only exist on newer watches, so errors don't matter there
 foreach ($name in 'ACTIVITY_RECOGNITION', 'BODY_SENSORS', 'BODY_SENSORS_BACKGROUND', 'health.READ_HEART_RATE', 'health.READ_HEALTH_DATA_IN_BACKGROUND') {
     & $Adb -s $watch shell "pm grant $Package android.permission.$name 2>/dev/null"

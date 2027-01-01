@@ -4,10 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import java.util.Locale
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,6 +22,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.watchbridge.R
 import com.watchbridge.ui.components.SwitchRow
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -30,6 +36,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,7 +63,10 @@ import org.json.JSONObject
 class MeasureActivity : ComponentActivity() {
     private lateinit var sensors: Sensors
     private var kind by mutableStateOf<Kind?>(null)
-    private var profile: Profile? = null
+    private var bodyMode by mutableStateOf<String?>(null)
+    private var ecgMode by mutableStateOf<String?>(null)
+    private var launchToken by mutableIntStateOf(0)
+    private var profile by mutableStateOf<Profile?>(null)
     /** For breathing, when the iPhone chose. */
     private var minutes = 0
     private val askSensors = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -69,19 +79,123 @@ class MeasureActivity : ComponentActivity() {
         setTurnScreenOn(true)
         sensors = Sensors(this)
         read(intent)
-        if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED) {
-            askSensors.launch(Manifest.permission.BODY_SENSORS)
-        }
+        if (Consent.given(this)) askForSensors()
         setContent {
-            WatchBridgeTheme {
-                val current = kind
-                val close = { if (intent.getStringExtra(EXTRA_KIND) != null) finish() else kind = null }
-                when (current) {
-                    null -> Menu(lastReadings(this)) { kind = it }
-                    Kind.BREATHE -> Breathe(sensors, minutes, onReading = ::deliver, onClose = close)
-                    else -> Measure(current, sensors, profile, onReading = ::deliver, onClose = close)
+            var agreed by remember { mutableStateOf(Consent.given(this)) }
+            var privacy by remember { mutableStateOf(false) }
+            var lang by remember { mutableStateOf(savedLanguage(this)) }
+            val localizedContext = remember(lang) {
+                val cfg = Configuration(resources.configuration)
+                cfg.setLocale(if (lang == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
+                createConfigurationContext(cfg)
+            }
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration
+            ) {
+                WatchBridgeTheme {
+                    val current = kind
+                    val close = { if (intent.getStringExtra(EXTRA_KIND) != null) finish() else kind = null }
+                    if (!agreed) {
+                        ConsentScreen(
+                            onAgree = {
+                                Consent.give(this)
+                                agreed = true
+                                askForSensors()
+                            },
+                            onDecline = ::finish
+                        )
+                    } else if (privacy && current == null) {
+                        PrivacyScreen(
+                            onWithdraw = {
+                                Consent.withdraw(this)
+                                profile = null
+                                privacy = false
+                                agreed = false
+                            },
+                            onClose = { privacy = false }
+                        )
+                    } else when (current) {
+                        null -> Menu(
+                            last = lastReadings(this),
+                            isChinese = lang == "zh",
+                            onToggleLanguage = { zh ->
+                                lang = if (zh) "zh" else "en"
+                                saveLanguage(this, lang)
+                                BodyCompositionTileService.requestUpdate(this)
+                                EcgQuickTileService.requestUpdate(this)
+                            },
+                            onPrivacy = { privacy = true },
+                            onStart = {
+                                bodyMode = null
+                                ecgMode = null
+                                kind = it
+                            }
+                        )
+                        Kind.BREATHE -> Breathe(sensors, minutes, onReading = ::deliver, onClose = close)
+                        Kind.BODY -> BodyCompositionFlow(
+                            sensors = sensors,
+                            profile = profile,
+                            lastReading = lastBodyReading(this),
+                            initialMode = bodyMode,
+                            launchToken = launchToken,
+                            isChinese = lang == "zh",
+                            onToggleLanguage = { zh ->
+                                lang = if (zh) "zh" else "en"
+                                saveLanguage(this, lang)
+                                BodyCompositionTileService.requestUpdate(this)
+                                EcgQuickTileService.requestUpdate(this)
+                            },
+                            onSaveProfile = { updated ->
+                                saveProfile(this, updated, fromWatch = true)
+                                profile = updated
+                                BodyCompositionTileService.requestUpdate(this)
+                            },
+                            onReading = ::deliver,
+                            onClose = close
+                        )
+                        Kind.ECG -> EcgFlow(
+                            sensors = sensors,
+                            lastReading = lastReading(this, Kind.ECG),
+                            lastPreviewStrip = lastEcgStrip(this),
+                            initialMode = ecgMode,
+                            launchToken = launchToken,
+                            isChinese = lang == "zh",
+                            onToggleLanguage = { zh ->
+                                lang = if (zh) "zh" else "en"
+                                saveLanguage(this, lang)
+                                BodyCompositionTileService.requestUpdate(this)
+                                EcgQuickTileService.requestUpdate(this)
+                            },
+                            onReading = { reading, strip ->
+                                if (strip != null) saveEcgStrip(this, strip)
+                                deliver(reading)
+                            },
+                            onClose = close
+                        )
+                        Kind.OXYGEN -> SpO2Flow(
+                            sensors = sensors,
+                            lastReading = lastReading(this, Kind.OXYGEN),
+                            isChinese = lang == "zh",
+                            onToggleLanguage = { zh ->
+                                lang = if (zh) "zh" else "en"
+                                saveLanguage(this, lang)
+                                BodyCompositionTileService.requestUpdate(this)
+                                EcgQuickTileService.requestUpdate(this)
+                            },
+                            onReading = ::deliver,
+                            onClose = close
+                        )
+                        else -> Measure(current, sensors, profile, onReading = ::deliver, onClose = close)
+                    }
                 }
             }
+        }
+    }
+
+    private fun askForSensors() {
+        if (checkSelfPermission(Manifest.permission.BODY_SENSORS) != PackageManager.PERMISSION_GRANTED) {
+            askSensors.launch(Manifest.permission.BODY_SENSORS)
         }
     }
 
@@ -98,19 +212,40 @@ class MeasureActivity : ComponentActivity() {
 
     private fun read(intent: Intent) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        if (intent.hasExtra(EXTRA_HEIGHT)) prefs.edit()
-            .putFloat(EXTRA_HEIGHT, intent.getFloatExtra(EXTRA_HEIGHT, 0f))
-            .putFloat(EXTRA_WEIGHT, intent.getFloatExtra(EXTRA_WEIGHT, 0f))
-            .putBoolean(EXTRA_MALE, intent.getBooleanExtra(EXTRA_MALE, true))
-            .putInt(EXTRA_AGE, intent.getIntExtra(EXTRA_AGE, 30))
-            .apply()
+        if (intent.hasExtra(EXTRA_HEIGHT)) {
+            val h = intent.getFloatExtra(EXTRA_HEIGHT, 0f)
+            val w = intent.getFloatExtra(EXTRA_WEIGHT, 0f)
+            val m = intent.getBooleanExtra(EXTRA_MALE, true)
+            val a = intent.getIntExtra(EXTRA_AGE, 30)
+            if (h > 50f && w > 20f) {
+                val incomingSig = "%.1f/%.1f/%b/%d".format(Locale.US, h, w, m, a)
+                val lastPhoneSig = prefs.getString(KEY_PHONE_PROFILE_SIG, null)
+                val watchEdited = prefs.getBoolean(KEY_PROFILE_FROM_WATCH, false)
+                // Accept iPhone profile if user hasn't edited on watch, or if iPhone profile actually changed
+                if (!watchEdited || incomingSig != lastPhoneSig) {
+                    saveProfile(this, Profile(h, w, m, a), fromWatch = false)
+                    prefs.edit().putString(KEY_PHONE_PROFILE_SIG, incomingSig).apply()
+                }
+            }
+        }
         profile = profile(this)
         minutes = intent.getIntExtra(EXTRA_MINUTES, 0)
+        bodyMode = intent.getStringExtra(EXTRA_BODY_MODE)
+        ecgMode = intent.getStringExtra(EXTRA_ECG_MODE)
+        launchToken++
         intent.getStringExtra(EXTRA_KIND)?.let { name -> Kind.entries.firstOrNull { it.name.equals(name, true) && it.onDemand } }
             ?.let { kind = it }
     }
 
-    private fun deliver(reading: Reading) = Galaxios.deliver(this, reading)
+    private fun deliver(reading: Reading) {
+        Galaxios.deliver(this, reading)
+        if (reading.kind == Kind.BODY) {
+            BodyCompositionTileService.requestUpdate(this)
+        }
+        if (reading.kind == Kind.ECG || reading.kind == Kind.OXYGEN) {
+            EcgQuickTileService.requestUpdate(this)
+        }
+    }
 
     companion object {
         const val GALAXIOS = "com.watchbridge"
@@ -118,12 +253,42 @@ class MeasureActivity : ComponentActivity() {
         const val PERMISSION_READINGS = "com.watchbridge.permission.HEALTH_READINGS"
         const val EXTRA_READING = "reading"
         const val EXTRA_KIND = "kind"
+        const val EXTRA_BODY_MODE = "body_mode"
+        const val EXTRA_ECG_MODE = "ecg_mode"
         const val EXTRA_HEIGHT = "height"
         const val EXTRA_WEIGHT = "weight"
         const val EXTRA_MALE = "male"
         const val EXTRA_AGE = "age"
         const val EXTRA_MINUTES = "minutes"
         private const val PREFS = "health"
+        private const val KEY_LANG = "lang"
+        private const val KEY_PROFILE_FROM_WATCH = "profile_from_watch"
+        private const val KEY_PHONE_PROFILE_SIG = "phone_profile_sig"
+        private const val KEY_ECG_STRIP = "last_ECG_strip"
+
+        /** Defaults to English ("en") regardless of watch locale; user can toggle to "zh" in Menu. */
+        fun savedLanguage(context: Context): String =
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_LANG, "en") ?: "en"
+
+        fun localizedContext(context: Context): Context {
+            val cfg = Configuration(context.resources.configuration)
+            cfg.setLocale(if (savedLanguage(context) == "zh") Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH)
+            return context.createConfigurationContext(cfg)
+        }
+
+        fun saveLanguage(context: Context, lang: String) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_LANG, lang).apply()
+        }
+
+        fun saveProfile(context: Context, p: Profile, fromWatch: Boolean) {
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putFloat(EXTRA_HEIGHT, p.height)
+                .putFloat(EXTRA_WEIGHT, p.weight)
+                .putBoolean(EXTRA_MALE, p.male)
+                .putInt(EXTRA_AGE, p.age)
+                .putBoolean(KEY_PROFILE_FROM_WATCH, fromWatch)
+                .apply()
+        }
 
         fun profile(context: Context): Profile? {
             val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -131,6 +296,38 @@ class MeasureActivity : ComponentActivity() {
                 prefs.getFloat(EXTRA_HEIGHT, 0f), prefs.getFloat(EXTRA_WEIGHT, 0f),
                 prefs.getBoolean(EXTRA_MALE, true), prefs.getInt(EXTRA_AGE, 30)
             ).takeIf { it.height > 50 && it.weight > 20 }
+        }
+
+        fun lastBodyReading(context: Context): Reading? = lastReading(context, Kind.BODY)
+
+        fun lastReading(context: Context, kind: Kind): Reading? {
+            val saved = context.getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getString("last_${kind.name}", null) ?: return null
+            return runCatching {
+                val json = JSONObject(saved)
+                val values = json.keys().asSequence().filter { it !in setOf("id", "kind", "at") }
+                    .mapNotNull { k -> (json.opt(k) as? Number)?.let { k to it } }
+                    .toMap()
+                Reading(kind, json.getLong("at") * 1000, values)
+            }.getOrNull()
+        }
+
+        fun saveEcgStrip(context: Context, strip: FloatArray) {
+            // Quantize [-1..1] strip to compact signed bytes so Watch report preview persists across launches
+            val bytes = ByteArray(strip.size) { i ->
+                (strip[i] * 127f).toInt().coerceIn(-127, 127).toByte()
+            }
+            val encoded = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            context.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_ECG_STRIP, encoded).apply()
+        }
+
+        fun lastEcgStrip(context: Context): FloatArray? {
+            val encoded = context.getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_ECG_STRIP, null)
+                ?: return null
+            return runCatching {
+                val bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)
+                FloatArray(bytes.size) { i -> bytes[i] / 127f }
+            }.getOrNull()
         }
 
         fun lastReadings(context: Context): Map<Kind, String> {
@@ -172,14 +369,36 @@ private fun Kind.how(): String = when (this) {
     Kind.NIGHT, Kind.SWEAT -> ""
 }
 
+private fun EcgRhythm.labelRes(): Int = when (this) {
+    EcgRhythm.SINUS -> R.string.ecg_rhythm_sinus
+    EcgRhythm.LOW_HR -> R.string.ecg_rhythm_low_hr
+    EcgRhythm.HIGH_HR -> R.string.ecg_rhythm_high_hr
+    EcgRhythm.IRREGULAR -> R.string.ecg_rhythm_irregular
+    EcgRhythm.BORDERLINE -> R.string.ecg_rhythm_borderline
+    EcgRhythm.INCONCLUSIVE -> R.string.ecg_rhythm_inconclusive
+}
+
+private fun EcgRhythm.color(): Color = when (this) {
+    EcgRhythm.SINUS -> SystemColors.Green
+    EcgRhythm.BORDERLINE, EcgRhythm.LOW_HR, EcgRhythm.HIGH_HR -> SystemColors.Orange
+    EcgRhythm.IRREGULAR -> SystemColors.Red
+    EcgRhythm.INCONCLUSIVE -> Color(0xFF94A3B8)
+}
+
 @Composable
-private fun Menu(last: Map<Kind, String>, onStart: (Kind) -> Unit) {
+private fun Menu(
+    last: Map<Kind, String>,
+    isChinese: Boolean,
+    onToggleLanguage: (Boolean) -> Unit,
+    onPrivacy: () -> Unit,
+    onStart: (Kind) -> Unit
+) {
     val context = LocalContext.current
     var night by remember { mutableStateOf(Night.settings(context)) }
     WatchList("Health") {
         Kind.entries.filter { it.onDemand }.forEach { kind ->
             item { CapsuleButton(kind.title, kind.color()) { onStart(kind) } }
-            last[kind]?.let { item { Footnote("Last: $it") } }
+            last[kind]?.let { item { Footnote(stringResource(R.string.measure_last_fmt, it)) } }
         }
         item {
             SwitchRow(
@@ -191,6 +410,15 @@ private fun Menu(last: Map<Kind, String>, onStart: (Kind) -> Unit) {
             }
         }
         last[Kind.NIGHT]?.let { item { Footnote("Last night: $it") } }
+        item {
+            SwitchRow(
+                stringResource(R.string.lang_label),
+                isChinese,
+                stringResource(R.string.lang_summary),
+                onCheckedChange = onToggleLanguage
+            )
+        }
+        item { CapsuleButton(stringResource(R.string.privacy_title), null, onClick = onPrivacy) }
         item {
             Footnote("Readings go to your iPhone's Health through Galaxios. Overnight tracking uses more battery; set its hours on the iPhone. Stress is Galaxios's own estimate from your heart rate variability. For fitness, not for medical use.")
         }
@@ -314,12 +542,30 @@ private fun Measure(
                 }
                 is Measuring.Done -> {
                     Text(now.reading.headline, style = MaterialTheme.typography.title1, color = kind.color())
-                    Footnote(if (kind == Kind.ECG) "The recording goes to your iPhone as a PDF" else "Sent to your iPhone")
-                    CapsuleButton("Done", kind.color(), onClick = onClose)
+                    if (kind == Kind.ECG) {
+                        val rhythm = EcgRhythm.fromCode(now.reading.values["rhythm"]?.toInt())
+                        Text(
+                            stringResource(rhythm.labelRes()),
+                            style = MaterialTheme.typography.caption1,
+                            color = rhythm.color(),
+                            textAlign = TextAlign.Center
+                        )
+                        now.reading.values["regularity"]?.toInt()?.let { reg ->
+                            Footnote(stringResource(R.string.ecg_regularity_fmt, reg))
+                        }
+                        when (rhythm) {
+                            EcgRhythm.IRREGULAR -> Footnote(stringResource(R.string.ecg_irregular_advice))
+                            EcgRhythm.INCONCLUSIVE -> Footnote(stringResource(R.string.ecg_inconclusive_advice))
+                            else -> Footnote(stringResource(R.string.ecg_disclaimer_short))
+                        }
+                    } else {
+                        Footnote(stringResource(R.string.measure_sent_to_iphone))
+                    }
+                    CapsuleButton(stringResource(R.string.measure_done), kind.color(), onClick = onClose)
                 }
                 is Measuring.Failed -> {
                     Text(now.message, style = MaterialTheme.typography.caption2, textAlign = TextAlign.Center)
-                    CapsuleButton("Try Again", kind.color()) { state = null; started = false }
+                    CapsuleButton(stringResource(R.string.measure_try_again), kind.color()) { state = null; started = false }
                 }
             }
         }

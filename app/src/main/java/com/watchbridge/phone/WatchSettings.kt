@@ -13,7 +13,8 @@ import org.json.JSONObject
 
 /**
  * The watch's display and sound settings, changed from the iPhone as Galaxy Wearable does on
- * Android. The names are those Samsung's own Settings app uses. Display needs "modify system
+ * Android. The names are those Wear OS's own Settings app uses; touch sensitivity is Samsung's
+ * alone, so only its watches offer it. Display needs "modify system
  * settings" and the wake and Always On Display switches need secure settings: both are granted
  * once from a computer by install-watch.ps1. What isn't allowed is sent as missing, and the
  * iPhone leaves it out.
@@ -31,7 +32,7 @@ object WatchSettings {
 
     /**
      * What phone the watch thinks it has: 1 Android, 2 iPhone (Google's own iOS support). For
-     * anything else, Samsung's watch face leaves out its "phone disconnected" icon, which the
+     * anything else, the watch face leaves out its "phone disconnected" icon, which the
      * missing Wear OS link would otherwise show all the time.
      */
     private const val PHONE_TYPE = "paired_device_os_type"
@@ -85,7 +86,7 @@ object WatchSettings {
                 values.put("bright", Settings.System.getInt(resolver, BRIGHTNESS, 128))
                 values.put("auto", Settings.System.getInt(resolver, AUTO_BRIGHTNESS, 0) == 1)
                 values.put("timeout", Settings.System.getInt(resolver, TIMEOUT, 15_000) / 1000)
-                values.put("touch", Settings.System.getInt(resolver, TOUCH_SENSITIVITY, 0) == 1)
+                if (WatchModel.isSamsung) values.put("touch", Settings.System.getInt(resolver, TOUCH_SENSITIVITY, 0) == 1)
             }
             if (canWriteSecure(context)) {
                 values.put("aod", Settings.Global.getInt(resolver, ALWAYS_ON, 0) == 1)
@@ -113,7 +114,7 @@ object WatchSettings {
             "bright" -> system(BRIGHTNESS, json.getInt("v").coerceIn(1, 255)) && system(AUTO_BRIGHTNESS, 0)
             "auto" -> system(AUTO_BRIGHTNESS, if (json.getBoolean("v")) 1 else 0)
             "timeout" -> json.getInt("v").takeIf { it in timeouts }?.let { system(TIMEOUT, it * 1000) } ?: false
-            "touch" -> system(TOUCH_SENSITIVITY, if (json.getBoolean("v")) 1 else 0)
+            "touch" -> WatchModel.isSamsung && system(TOUCH_SENSITIVITY, if (json.getBoolean("v")) 1 else 0)
             "aod" -> global(ALWAYS_ON, json.getBoolean("v"))
             "raise" -> global(RAISE_TO_WAKE, json.getBoolean("v"))
             "tap" -> global(TOUCH_TO_WAKE, json.getBoolean("v"))
@@ -137,7 +138,7 @@ object WatchSettings {
             override fun onChange(selfChange: Boolean) = changed()
         }
         val resolver = context.contentResolver
-        listOf(BRIGHTNESS, AUTO_BRIGHTNESS, TIMEOUT, TOUCH_SENSITIVITY).forEach {
+        (listOf(BRIGHTNESS, AUTO_BRIGHTNESS, TIMEOUT) + listOfNotNull(TOUCH_SENSITIVITY.takeIf { WatchModel.isSamsung })).forEach {
             resolver.registerContentObserver(Settings.System.getUriFor(it), false, observer)
         }
         listOf(ALWAYS_ON, RAISE_TO_WAKE, TOUCH_TO_WAKE).forEach {

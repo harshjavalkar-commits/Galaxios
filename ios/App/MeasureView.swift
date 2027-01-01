@@ -33,7 +33,13 @@ struct MeasureView: View {
 
     private func row(_ kind: WatchReading.Kind) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            NavigationLink { ReadingHistoryView(kind: kind, readings: readings) } label: { summary(kind) }
+            NavigationLink {
+                if kind == .body {
+                    BodyHistoryView(readings: readings)
+                } else {
+                    ReadingHistoryView(kind: kind, readings: readings)
+                }
+            } label: { summary(kind) }
             if readings.asked == kind {
                 ProgressView()
             } else if kind == .breathe {

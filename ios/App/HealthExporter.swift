@@ -75,17 +75,24 @@ final class HealthExporter: ObservableObject {
         state = .off
     }
 
+    /// The watch as Health lists it as the source: a Galaxy Watch, a Pixel Watch or another.
+    /// Nonisolated: it only builds an HKDevice from the watch's details and touches no state.
+    nonisolated static func device(_ watch: WatchDetails?) -> HKDevice {
+        HKDevice(
+            name: watch?.family ?? "Galaxy Watch", manufacturer: watch?.makerName ?? "Samsung", model: watch?.model,
+            hardwareVersion: nil, firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil,
+            udiDeviceIdentifier: nil
+        )
+    }
+
     /// Saves what hasn't been saved yet. Harmless to repeat: every sample carries a sync
     /// identifier, so Health never ends up with one twice.
-    func export(_ archive: HealthArchive, watch: String?) async {
+    func export(_ archive: HealthArchive, watch: WatchDetails?) async {
         guard defaults.bool(forKey: Self.enabledKey), state != .unavailable, !isExporting else { return }
         isExporting = true
         defer { isExporting = false }
 
-        let device = HKDevice(
-            name: "Galaxy Watch", manufacturer: "Samsung", model: watch, hardwareVersion: nil,
-            firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil, udiDeviceIdentifier: nil
-        )
+        let device = Self.device(watch)
         let allowed = Set(Self.types.filter { store.authorizationStatus(for: $0.value) == .sharingAuthorized }.keys)
         guard !allowed.isEmpty else {
             state = .failed("Allow Galaxios in Health › your picture › Apps.")
@@ -112,12 +119,9 @@ final class HealthExporter: ObservableObject {
     /// Saves a workout with its route; true when it's there. The steps, distance and heart rate
     /// of that time come with the other records, so they aren't added again.
     /// A measurement from Galaxios Health. Returns true when Health has it, or doesn't want it.
-    func save(reading: WatchReading, watch: String?) async -> Bool {
+    func save(reading: WatchReading, watch: WatchDetails?) async -> Bool {
         guard defaults.bool(forKey: Self.enabledKey), state != .unavailable else { return true }
-        let device = HKDevice(
-            name: "Galaxy Watch", manufacturer: "Samsung", model: watch, hardwareVersion: nil,
-            firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil, udiDeviceIdentifier: nil
-        )
+        let device = Self.device(watch)
         func sample(
             _ type: HKQuantityTypeIdentifier, _ unit: HKUnit, _ value: Double?, at: Date? = nil, part: String = ""
         ) -> HKSample? {
@@ -193,13 +197,10 @@ final class HealthExporter: ObservableObject {
         return profile
     }
 
-    func save(_ workout: Workout, name: String, watch: String?) async -> Bool {
+    func save(_ workout: Workout, name: String, watch: WatchDetails?) async -> Bool {
         guard defaults.bool(forKey: Self.enabledKey), state != .unavailable,
               store.authorizationStatus(for: HKWorkoutType.workoutType()) == .sharingAuthorized else { return false }
-        let device = HKDevice(
-            name: "Galaxy Watch", manufacturer: "Samsung", model: watch, hardwareVersion: nil,
-            firmwareVersion: nil, softwareVersion: nil, localIdentifier: nil, udiDeviceIdentifier: nil
-        )
+        let device = Self.device(watch)
         // The watch's calories include those burned at rest, which Health would count as active
         let saved = HKWorkout(
             activityType: workout.sport.healthType, start: workout.startDate, end: workout.endDate,

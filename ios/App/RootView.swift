@@ -2,6 +2,9 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var companion: Companion
+    @EnvironmentObject private var link: WatchLink
+    @AppStorage(WelcomeView.seenKey) private var welcomeSeen = false
+    @State private var showsWelcome = false
 
     var body: some View {
         TabView {
@@ -16,6 +19,14 @@ struct RootView: View {
             RemoteCameraView(camera: companion.camera) { companion.showsCamera = false }
         }
         .overlay(alignment: .top) { FindingBanner(finder: companion.finder) }
+        .sheet(isPresented: $showsWelcome, onDismiss: { welcomeSeen = true }) {
+            WelcomeView { showsWelcome = false }
+        }
+        .onAppear { showsWelcome = WelcomeView.isDue(seen: welcomeSeen, hasWatch: link.watch != nil) }
+        .onChange(of: link.watch != nil, initial: true) { _, hasWatch in
+            // Set up, so the note isn't needed again, not even if the watch is forgotten later
+            if hasWatch { welcomeSeen = true }
+        }
     }
 }
 

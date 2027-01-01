@@ -444,14 +444,13 @@
                 android:resource="@drawable/ic_launcher" />
         </service>
 
-        <!-- Launched by the tile's "Use Android" chip -->
+        <!-- Launched by the "Use Android" button in the app and on the tile -->
         <activity
             android:name=".service.UseAndroidActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
+            android:taskAffinity="" />
 
         <!-- Launched by the Favourites tile -->
         <activity

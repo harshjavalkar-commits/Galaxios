@@ -331,3 +331,15 @@ final class ShortcutRunnerTests: XCTestCase {
         XCTAssertEqual(items?.first { $0.name == "name" }?.value, "Lights & Fan 50%")
     }
 }
+
+final class WatchDetailsTests: XCTestCase {
+    func testFamily() {
+        XCTAssertEqual(WatchDetails(model: "SM-L310", maker: "samsung").family, "Galaxy Watch")
+        XCTAssertEqual(WatchDetails(model: "Pixel Watch 5", maker: "Google").family, "Pixel Watch")
+        XCTAssertEqual(WatchDetails(model: "Pixel Watch 5", maker: "Google").makerName, "Google")
+        XCTAssertEqual(WatchDetails(model: "TicWatch Pro 5", maker: "Mobvoi").family, "Watch")
+        // Watch apps from before "maker" ran on Galaxy Watches
+        XCTAssertEqual(WatchDetails(model: "SM-R960").family, "Galaxy Watch")
+        XCTAssertEqual(HealthExporter.device(WatchDetails(model: "Pixel Watch 5", maker: "Google")).manufacturer, "Google")
+    }
+}

@@ -30,4 +30,6 @@
     <string name="battery_complication">iPhone battery</string>
     <string name="weather_complication">Weather</string>
     <string name="event_complication">Next event</string>
+    <string name="toast_using_iphone">Using iPhone</string>
+    <string name="toast_reconnecting">Reconnecting to iPhone…</string>
 </resources>
