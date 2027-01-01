@@ -52,7 +52,10 @@ data class DailyActivity(
         private const val WALK_STEPS = 100.0
         private const val USUAL_PACE = 110.0
         private const val LEAST_ACTIVE = 0.1
-        private const val WALKING = 0.7
+        /** Kilocalories a kilogram a kilometre on top of rest, and the metres a second of a run: see ActiveEnergy.swift. */
+        private const val WALKING = 0.6
+        private const val RUNNING = 1.0
+        private const val RUNNING_SPEED = 2.2
 
         /** Mifflin-St Jeor: kilocalories a day at rest. */
         fun restingPerDay(heightCm: Double, weightKg: Double, male: Boolean, age: Int): Double =
@@ -87,7 +90,11 @@ data class DailyActivity(
                     if (restingRate == null || it.end <= it.start) 0.0
                     else (it.value - restingRate * (it.end - it.start)).takeIf { kcal -> kcal >= LEAST_ACTIVE } ?: 0.0
                 }
-                val walked = byHour(distance) { WALKING * (weightKg ?: 0.0) * it.value / 1000 }
+                val walked = byHour(distance) {
+                    val seconds = it.end - it.start
+                    val isRun = seconds >= 60 && it.value / seconds >= RUNNING_SPEED
+                    (if (isRun) RUNNING else WALKING) * (weightKg ?: 0.0) * it.value / 1000
+                }
                 (0 until hours).sumOf { max(burned[it], walked[it]) }
             }
 

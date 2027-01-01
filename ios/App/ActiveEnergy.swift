@@ -27,10 +27,21 @@ enum ActiveEnergy {
     }
 
     /// Kilocalories on top of rest for carrying a kilogram a kilometre, on foot. The watch leaves the
-    /// calories of short walks out, or gives none at all: then the distance has to tell.
-    static let walking = 0.7
+    /// calories of short walks out, or gives none at all: then the distance has to tell. 0.6 is what the
+    /// height-weight-speed equation (Ludlow and Weyand, 2016) comes to without rest, nearly the same at
+    /// any walking speed; running takes about 1. The same numbers are in DailyActivity.kt.
+    static let walking = 0.6, running = 1.0
+    /// Metres a second: nobody walks this fast for long.
+    static let runningSpeed = 2.2
 
-    static func walked(metres: Double, weightKg: Double) -> Double { walking * weightKg * metres / 1000 }
+    static func walked(metres: Double, seconds: Double, weightKg: Double) -> Double {
+        let isRun = seconds >= 60 && metres / seconds >= runningSpeed
+        return (isRun ? running : walking) * weightKg * metres / 1000
+    }
+
+    static func walked(_ record: HealthRecord, weightKg: Double) -> Double {
+        walked(metres: Double(record.value), seconds: Double(record.duration), weightKg: weightKg)
+    }
 
     /// For Health: every record of [calories] and [distance] after the cursor, as active energy. A
     /// distance counts with the calories of its time, and on its own only where there are none.
@@ -55,10 +66,10 @@ enum ActiveEnergy {
                     let walks = distance.filter { walk in
                         covers(record, walk) && calories.first { covers($0, walk) }?.id == record.id
                     }
-                    kcal = max(kcal, walked(metres: walks.reduce(0) { $0 + Double($1.value) }, weightKg: weightKg))
+                    kcal = max(kcal, walks.reduce(0) { $0 + walked($1, weightKg: weightKg) })
                 }
             } else if let weightKg, !calories.contains(where: { covers($0, record) }) {
-                kcal = walked(metres: Double(record.value), weightKg: weightKg)
+                kcal = walked(record, weightKg: weightKg)
             }
             return kcal >= 0.1 ? (record, kcal) : nil
         }

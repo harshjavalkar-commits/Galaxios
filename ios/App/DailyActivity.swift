@@ -48,7 +48,7 @@ struct DailyActivity: Equatable {
                 } ?? 0
             }
             func walked(_ record: HealthRecord) -> Double {
-                weightKg.map { ActiveEnergy.walked(metres: Double(record.value), weightKg: $0) } ?? 0
+                weightKg.map { ActiveEnergy.walked(record, weightKg: $0) } ?? 0
             }
             let walks = byHour(distance, walked), without = byHour(missed, walked)
             moveHours = (0..<hours).map { max(burned[$0], walks[$0]) + without[$0] }

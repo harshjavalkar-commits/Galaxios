@@ -58,7 +58,7 @@ class DailyActivityTest {
             midnight, midnight + 86_400, listOf(record(HealthType.CALORIES, 600, 6.0)),
             listOf(record(HealthType.STEPS, 600, 144.0)), listOf(record(HealthType.DISTANCE, 600, 110.0)), emptyList(), 0.02, 75.0
         )
-        assertEquals(5.775, day.move!!, 0.001)
+        assertEquals(4.95, day.move!!, 0.001)
         assertEquals(1, day.exercise)
         assertEquals(1, day.stand)
     }

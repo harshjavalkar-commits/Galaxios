@@ -337,7 +337,7 @@ private class NightSession(private val context: Context, private val sensors: Se
             tracker.setEventListener(listener { point ->
                 val ibis = point.value(ValueKey.HeartRateSet.IBI_LIST).orEmpty()
                 val states = point.value(ValueKey.HeartRateSet.IBI_STATUS_LIST).orEmpty()
-                ibis.forEachIndexed { i, ibi -> if (states.getOrNull(i) == 0 && ibi in 300..2000) beats += ibi }
+                beats += Sensors.heard(ibis, states)
                 if (point.value(ValueKey.HeartRateSet.HEART_RATE_STATUS) == 1) {
                     point.value(ValueKey.HeartRateSet.HEART_RATE)?.takeIf { it in 30..220 }?.let { rates += it }
                 }
@@ -362,7 +362,7 @@ private class NightSession(private val context: Context, private val sensors: Se
         val line = JSONObject().put("at", now / 1000)
         // Half a window's worth of clean beats: the body was still, the numbers mean something
         if (clean.size >= 150) {
-            line.put("sdnn", Sensors.sdnn(clean).round1()).put("rmssd", Sensors.rmssd(clean).round1())
+            line.put("sdnn", Sensors.sdnn(clean).round1()).put("rmssd", Sensors.rmssd(beats).round1())
                 .put("beats", clean.size)
         }
         if (rates.size >= 10) line.put("hr", rates.average().roundToInt())

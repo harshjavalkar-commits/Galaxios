@@ -56,7 +56,7 @@ enum PhoneWalks {
     ) -> (save: [Energy], delete: [String], saved: [String: Double]) {
         var wanted: [String: Energy] = [:]
         for record in missed where Int(record.start) >= from {
-            let kcal = ActiveEnergy.walked(metres: Double(record.value), weightKg: weightKg)
+            let kcal = ActiveEnergy.walked(record, weightKg: weightKg)
             let id = "\(record.start)-\(record.duration)"
             if kcal >= 0.1 { wanted[id] = Energy(id: id, record: record, kcal: kcal) }
         }

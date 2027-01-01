@@ -445,7 +445,7 @@ final class DailyActivityTests: XCTestCase {
             day: midnight..<(midnight + 86_400), calories: [record(.calories, 600, 6)], steps: [record(.steps, 600, 144)],
             distance: [record(.distance, 600, 110)], workouts: [], restingRate: 0.02, weightKg: 75
         )
-        XCTAssertEqual(day.move ?? 0, 5.775, accuracy: 0.001)
+        XCTAssertEqual(day.move ?? 0, 4.95, accuracy: 0.001)
         XCTAssertEqual(day.exercise, 1)
         XCTAssertEqual(day.stand, 1)
     }
@@ -455,7 +455,7 @@ final class DailyActivityTests: XCTestCase {
             day: midnight..<(midnight + 86_400), calories: [record(.calories, 600, 26)], steps: [record(.steps, 610, 1100, seconds: 600)],
             distance: [], missed: [record(.distance, 610, 1000, seconds: 600)], workouts: [], restingRate: 0.02, weightKg: 75
         )
-        XCTAssertEqual(day.move ?? 0, 20 + 52.5, accuracy: 0.001)
+        XCTAssertEqual(day.move ?? 0, 20 + 45, accuracy: 0.001)
         XCTAssertEqual(day.exercise, 10)
     }
 
@@ -470,7 +470,7 @@ final class DailyActivityTests: XCTestCase {
         )
         // The first has no calories for its walk, the second has more than it takes, the third has none at all
         XCTAssertEqual(samples.map(\.record.id), [1, 3, 5])
-        for (sample, expected) in zip(samples, [7.0, 24, 7]) { XCTAssertEqual(sample.kcal, expected, accuracy: 0.001) }
+        for (sample, expected) in zip(samples, [6.0, 24, 6]) { XCTAssertEqual(sample.kcal, expected, accuracy: 0.001) }
     }
 
     func testOnlyWhatTheWatchMissed() {
@@ -495,12 +495,19 @@ final class DailyActivityTests: XCTestCase {
         XCTAssertEqual(walks[.distance]?.map(\.value) ?? [], [2800])
     }
 
+    func testRunningTakesMoreThanWalking() {
+        XCTAssertEqual(ActiveEnergy.walked(metres: 1000, seconds: 720, weightKg: 70), 42, accuracy: 0.001)
+        XCTAssertEqual(ActiveEnergy.walked(metres: 1000, seconds: 360, weightKg: 70), 70, accuracy: 0.001)
+        // Too short to tell
+        XCTAssertEqual(ActiveEnergy.walked(metres: 100, seconds: 20, weightKg: 70), 4.2, accuracy: 0.001)
+    }
+
     /// The Move ring gets what walks without the watch burned, once.
     func testWalksWithoutTheWatchCountForTheMoveRing() throws {
         let walk = record(.distance, 600, 2000, seconds: 1200), id = "\(walk.start)-1200"
         let first = PhoneWalks.energy(missed: [walk], weightKg: 70, saved: [:], from: midnight)
         XCTAssertEqual(first.save.map(\.id), [id])
-        XCTAssertEqual(try XCTUnwrap(first.save.first).kcal, 98, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(first.save.first).kcal, 84, accuracy: 0.01)
         XCTAssertTrue(first.delete.isEmpty)
         // Again: nothing to do
         let again = PhoneWalks.energy(missed: [walk], weightKg: 70, saved: first.saved, from: midnight)
@@ -508,7 +515,7 @@ final class DailyActivityTests: XCTestCase {
         // The watch had half of it, then all
         var half = walk
         half.value = 1000
-        XCTAssertEqual(PhoneWalks.energy(missed: [half], weightKg: 70, saved: first.saved, from: midnight).save.map { $0.kcal.rounded() }, [49])
+        XCTAssertEqual(PhoneWalks.energy(missed: [half], weightKg: 70, saved: first.saved, from: midnight).save.map { $0.kcal.rounded() }, [42])
         let none = PhoneWalks.energy(missed: [], weightKg: 70, saved: first.saved, from: midnight)
         XCTAssertEqual(none.delete, [id])
         XCTAssertTrue(none.saved.isEmpty)

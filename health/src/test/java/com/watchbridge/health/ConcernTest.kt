@@ -4,6 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ConcernTest {
+    @Test fun aMissedBeatIsNotVariability() {
+        val heard = Sensors.heard(listOf(800, 820, 1500, 900, 880), listOf(0, 0, -1, 0, 0))
+        assertEquals(listOf(800, 820, 0, 900, 880), heard)
+        // 820 and 900 aren't neighbours: only the two steps of 20 count
+        assertEquals(20f, Sensors.rmssd(heard), 0.01f)
+        assertEquals(listOf(800, 820, 900, 880), Sensors.steady(heard))
+        // A beat that was skipped, without the watch noticing
+        assertEquals(20f, Sensors.rmssd(listOf(800, 820, 1640, 820, 800)), 0.01f)
+        assertEquals(0f, Sensors.rmssd(emptyList()), 0f)
+    }
+
     @Test fun watch4HasNoThermometer() {
         for (model in listOf("SM-R870", "SM-R865F", "SM-R890")) assertEquals(false, Sensors.hasThermometer(model))
         for (model in listOf("SM-R900", "SM-R960", "SM-L310")) assertEquals(true, Sensors.hasThermometer(model))

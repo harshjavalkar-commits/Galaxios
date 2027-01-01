@@ -260,7 +260,7 @@ class Sensors(private val context: Context) {
                 Kind.HEART, Kind.HRV, Kind.BREATHE -> {
                     val ibis = point.value(ValueKey.HeartRateSet.IBI_LIST).orEmpty()
                     val states = point.value(ValueKey.HeartRateSet.IBI_STATUS_LIST).orEmpty()
-                    ibis.forEachIndexed { i, ibi -> if (states.getOrNull(i) == 0 && ibi in 300..2000) beats += ibi }
+                    beats += heard(ibis, states)
                     when (point.value(ValueKey.HeartRateSet.HEART_RATE_STATUS)) {
                         1 -> {
                             point.value(ValueKey.HeartRateSet.HEART_RATE)?.takeIf { it in 30..220 }?.let { rates += it }
@@ -435,18 +435,18 @@ class Sensors(private val context: Context) {
                             put("minutes", length / 60)
                             put("start", started / 1000)
                             if (rates.isNotEmpty()) put("hr", rates.average().roundToInt())
-                            if (clean.size >= 30) put("rmssd", rmssd(clean).round1())
+                            if (clean.size >= 30) put("rmssd", rmssd(beats).round1())
                         })
                     }
                     kind == Kind.BREATHE -> trySend(Measuring.Going(progress(), null))
-                    kind == Kind.HRV && locked > 0 && System.currentTimeMillis() - locked >= kind.seconds * 1000L -> {
+                    kind == Kind.HRV && locked > 0 && System.currentTimeMillis() - locked >= length * 1000L -> {
                         val clean = steady(beats)
                         if (clean.size < 30) {
-                            Log.i(TAG, "$kind: ${clean.size} steady of ${beats.size} beats, ${rates.size} rates")
+                            Log.i(TAG, "$kind: ${clean.size} steady of ${beats.count { it != MISSED }} beats, ${beats.size} reported, ${rates.size} rates")
                             fail("The watch couldn't count enough beats. Sit still and try again")
                         } else finish(buildMap {
                             put("sdnn", sdnn(clean).round1())
-                            put("rmssd", rmssd(clean).round1())
+                            put("rmssd", rmssd(beats).round1())
                             put("hr", if (rates.isNotEmpty()) rates.average().roundToInt() else (60_000.0 / clean.average()).roundToInt())
                             put("beats", clean.size)
                         })
@@ -494,9 +494,20 @@ class Sensors(private val context: Context) {
 
         fun Float.round1() = (this * 10).roundToInt() / 10f
 
-        /** Drops beats more than a fifth off the one before: missed or extra beats, not variability. */
-        fun steady(ibis: List<Int>): List<Int> = ibis.filterIndexed { i, ibi ->
-            i == 0 || abs(ibi - ibis[i - 1]) <= ibis[i - 1] / 5
+        /** In a list of beats: one the watch wasn't sure of. */
+        const val MISSED = 0
+
+        /** The beats of a data point, with the doubtful ones marked so that their neighbours aren't taken for a pair. */
+        fun heard(ibis: List<Int>, states: List<Int>): List<Int> = ibis.mapIndexed { i, ibi ->
+            if (states.getOrNull(i) == 0 && ibi in 300..2000) ibi else MISSED
+        }
+
+        /** More than a fifth apart: a missed or extra beat, not variability. */
+        private fun pair(a: Int, b: Int) = a != MISSED && b != MISSED && abs(b - a) <= a / 5
+
+        /** Drops the missed beats, and those too far off the one before. */
+        fun steady(ibis: List<Int>): List<Int> = ibis.filter { it != MISSED }.let { heard ->
+            heard.filterIndexed { i, ibi -> i == 0 || pair(heard[i - 1], ibi) }
         }
 
         /** Standard deviation of the beat-to-beat intervals: what Apple Health keeps as HRV. */
@@ -509,7 +520,9 @@ class Sensors(private val context: Context) {
             if (sorted.size % 2 == 1) sorted[sorted.size / 2] else (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) / 2
         }
 
-        fun rmssd(ibis: List<Int>): Float =
-            sqrt(ibis.zipWithNext { a, b -> ((b - a) * (b - a)).toDouble() }.average()).toFloat()
+        /** From one beat to the very next only: across a missed one it would be too much. */
+        fun rmssd(ibis: List<Int>): Float = ibis.zipWithNext().filter { (a, b) -> pair(a, b) }.let { pairs ->
+            if (pairs.isEmpty()) 0f else sqrt(pairs.map { (a, b) -> ((b - a) * (b - a)).toDouble() }.average()).toFloat()
+        }
     }
 }

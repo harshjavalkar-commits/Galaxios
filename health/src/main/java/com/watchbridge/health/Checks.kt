@@ -116,7 +116,7 @@ object Checks {
         // The sensors report nothing to a sleeping watch
         val lock = context.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "galaxios:check")
-        lock.acquire(6 * 60_000L)
+        lock.acquire(8 * 60_000L)
         try {
             check(context, sensors)
         } finally {
@@ -141,8 +141,9 @@ object Checks {
         }
 
         suspend fun measure(kind: Kind): Reading? {
-            val end = withTimeoutOrNull(150_000) {
-                sensors.measure(kind, null, background = true).first { it !is Measuring.Going }
+            val end = withTimeoutOrNull(180_000) {
+                // SDNN needs two minutes of beats to settle, and nobody is waiting for it here
+                sensors.measure(kind, null, if (kind == Kind.HRV) 120 else kind.seconds, background = true).first { it !is Measuring.Going }
             }
             if (end is Measuring.Failed) Log.i(TAG, "$kind: ${end.message}")
             val reading = (end as? Measuring.Done)?.reading ?: return null
