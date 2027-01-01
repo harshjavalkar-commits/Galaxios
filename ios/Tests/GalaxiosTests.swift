@@ -485,6 +485,24 @@ final class DailyActivityTests: XCTestCase {
         XCTAssertTrue(PhoneWalks.missing(phone: [], watch: [steps(0, 450)]).isEmpty)
     }
 
+    func testPhoneWalksAreKeptForWhenHealthIsLocked() {
+        let file = FileManager.default.temporaryDirectory.appending(path: "walks-\(UUID().uuidString).bin")
+        defer { try? FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(PhoneWalks.load(from: file).isEmpty)
+        PhoneWalks.save([.steps: [record(.steps, 60, 3770)], .distance: [record(.distance, 60, 2800)]], to: file)
+        let walks = PhoneWalks.load(from: file)
+        XCTAssertEqual(walks[.steps]?.map(\.value) ?? [], [3770])
+        XCTAssertEqual(walks[.distance]?.map(\.value) ?? [], [2800])
+    }
+
+    /// 3770 steps with only the iPhone, then 144 with the watch.
+    func testADayPartlyWithoutTheWatch() {
+        var archive = HealthArchive(file: nil)
+        XCTAssertTrue(archive.add([record(.steps, 900, 144)], upTo: 1, now: Date(timeIntervalSince1970: Double(midnight + 86_000))))
+        archive.use(phoneWalks: [.steps: [record(.steps, 480, 2000, seconds: 1200), record(.steps, 600, 1770, seconds: 1200)]])
+        XCTAssertEqual(archive.all(.steps).reduce(0) { $0 + $1.value }, 3914)
+    }
+
     func testArchiveShowsButDoesNotKeepPhoneWalks() {
         var archive = HealthArchive(file: nil)
         let now = Date(timeIntervalSince1970: Double(midnight + 7200))

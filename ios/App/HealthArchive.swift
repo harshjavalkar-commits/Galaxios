@@ -14,7 +14,8 @@ struct HealthArchive {
     /// The same records by kind: a screen asks for one kind at a time.
     private(set) var byType: [HealthType: [HealthRecord]] = [:]
 
-    /// What the iPhone counted itself, and the part of it that the watch missed. Not kept: Health has it.
+    /// What the iPhone counted itself, and the part of it that the watch missed. Kept apart
+    /// from the watch's: see PhoneWalks.saved.
     private var phoneWalks: [HealthType: [HealthRecord]] = [:]
     private(set) var missed: [HealthType: [HealthRecord]] = [:]
 

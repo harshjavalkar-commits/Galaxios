@@ -61,6 +61,7 @@ final class WatchLink: NSObject, ObservableObject {
         }
         #endif
         archive = HealthArchive(file: HealthArchive.defaultFile)
+        archive.use(phoneWalks: PhoneWalks.load())
         super.init()
         watch = WatchSnapshot.load()
         details = UserDefaults.standard.data(forKey: Self.detailsKey)
@@ -93,6 +94,7 @@ final class WatchLink: NSObject, ObservableObject {
     /// Fills in what the iPhone counted while the watch wasn't worn.
     func findPhoneWalks() async {
         guard let walks = await health.phoneWalks() else { return }
+        PhoneWalks.save(walks)
         archive.use(phoneWalks: walks)
         onRecords?()
     }

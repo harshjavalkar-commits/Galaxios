@@ -8,6 +8,21 @@ enum PhoneWalks {
     /// The watch having this much of it was there: the rest is only counting differently.
     private static let alreadyCounted = 0.6
 
+    /// The last ones read. Health can't be read while the iPhone is locked, and iOS may start the app
+    /// then: without these the watch would be told that there were no walks.
+    static let file = URL.applicationSupportDirectory.appending(path: "phone-walks.bin")
+
+    static func load(from file: URL = file) -> [HealthType: [HealthRecord]] {
+        guard let data = try? Data(contentsOf: file) else { return [:] }
+        return Dictionary(grouping: SyncProtocol.parseRecords(data), by: \.type)
+    }
+
+    static func save(_ walks: [HealthType: [HealthRecord]], to file: URL = file) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? SyncProtocol.encode(walks.values.flatMap { $0 })
+            .write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
     /// What of the iPhone's the watch missed. One kind at a time.
     static func missing(phone: [HealthRecord], watch: [HealthRecord]) -> [HealthRecord] {
         guard let first = phone.map(\.start).min(), let last = phone.map(\.end).max() else { return [] }
