@@ -97,6 +97,7 @@ final class WatchLink: NSObject, ObservableObject {
         PhoneWalks.save(walks)
         archive.use(phoneWalks: walks)
         onRecords?()
+        await health.exportWalks(archive)
     }
 
     // MARK: Finding the watch

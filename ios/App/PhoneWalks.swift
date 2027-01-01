@@ -1,7 +1,8 @@
 import Foundation
 
 /// Walks without the watch. The iPhone counts steps too, so where the watch has none, or far fewer,
-/// the iPhone's fill in. Only for the app's own screens and the watch: Health has them already.
+/// the iPhone's fill in, on the app's own screens and the watch. Health has the steps already, but not
+/// what they burned, which the Move ring needs: see HealthExporter.exportWalks.
 enum PhoneWalks {
     /// Both count in their own rhythm, so they're compared over a quarter of an hour.
     private static let bucket = 900
@@ -39,6 +40,32 @@ enum PhoneWalks {
             record.value = Float(left)
             return record
         }
+    }
+
+    struct Energy: Equatable {
+        let id: String
+        let record: HealthRecord
+        let kcal: Double
+    }
+
+    /// What to save to Health, and what to take out of it again because the watch had that walk after
+    /// all. [missed] is distance; [saved] is what Health got before, kilocalories by id. Older than
+    /// [from] stays as it is: the iPhone's walks aren't read that far back.
+    static func energy(
+        missed: [HealthRecord], weightKg: Double, saved: [String: Double], from: Int
+    ) -> (save: [Energy], delete: [String], saved: [String: Double]) {
+        var wanted: [String: Energy] = [:]
+        for record in missed where Int(record.start) >= from {
+            let kcal = ActiveEnergy.walked(metres: Double(record.value), weightKg: weightKg)
+            let id = "\(record.start)-\(record.duration)"
+            if kcal >= 0.1 { wanted[id] = Energy(id: id, record: record, kcal: kcal) }
+        }
+        let recent = saved.filter { Int($0.key.split(separator: "-").first ?? "") ?? 0 >= from }
+        return (
+            wanted.values.filter { abs((recent[$0.id] ?? 0) - $0.kcal) >= 0.1 }.sorted { $0.record.start < $1.record.start },
+            recent.keys.filter { wanted[$0] == nil }.sorted(),
+            wanted.mapValues(\.kcal)
+        )
     }
 
     private static func totals(_ records: [HealthRecord]) -> [Int: Double] {

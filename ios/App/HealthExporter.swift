@@ -16,10 +16,13 @@ final class HealthExporter: ObservableObject {
     private let store = HKHealthStore()
     private let defaults = UserDefaults.standard
     private var isExporting = false
+    private var isExportingWalks = false
 
     private static let enabledKey = "healthEnabled"
     private static let cursorKey = "healthCursor"
     private static let energyCursorKey = "healthEnergyCursor"
+    private static let walksKey = "healthWalkEnergy"
+    private static let walksSinceKey = "healthWalkEnergySince"
     private static let batchSize = 500
 
     init() {
@@ -145,6 +148,51 @@ final class HealthExporter: ObservableObject {
         }
         // All or nothing: a sample saved twice replaces itself
         defaults.set("\(archive.storeId)/\(last.id)", forKey: Self.energyCursorKey)
+    }
+
+    /// What walks without the watch burned, for the Move ring. They have the times of the iPhone's own
+    /// records: should it ever count their energy itself, Health takes only one of the two.
+    func exportWalks(_ archive: HealthArchive, now: Date = .now, calendar: Calendar = .current) async {
+        let type = HKQuantityType(.activeEnergyBurned)
+        guard defaults.bool(forKey: Self.enabledKey), state != .unavailable, !isExportingWalks,
+              store.authorizationStatus(for: type) == .sharingAuthorized,
+              let weight = BodyProfile.load()?.weightKg else { return }
+        isExportingWalks = true
+        defer { isExportingWalks = false }
+        // Older days were lived without them
+        if defaults.object(forKey: Self.walksSinceKey) == nil {
+            defaults.set(calendar.startOfDay(for: now).timeIntervalSince1970, forKey: Self.walksSinceKey)
+        }
+        // The iPhone's walks are read a week back: the day at the edge is no longer whole
+        let from = max(defaults.double(forKey: Self.walksSinceKey), now.timeIntervalSince1970 - 6 * 86_400)
+        let change = PhoneWalks.energy(
+            missed: archive.missed[.distance] ?? [], weightKg: weight,
+            saved: defaults.dictionary(forKey: Self.walksKey) as? [String: Double] ?? [:], from: Int(from)
+        )
+        do {
+            if !change.delete.isEmpty {
+                try await store.deleteObjects(of: type, predicate: HKQuery.predicateForObjects(
+                    withMetadataKey: HKMetadataKeySyncIdentifier, allowedValues: change.delete.map(Self.walkIdentifier)
+                ))
+            }
+            if !change.save.isEmpty {
+                // A later version replaces the one before
+                try await store.save(change.save.map { Self.walkSample($0, version: Int(now.timeIntervalSince1970)) })
+            }
+            defaults.set(change.saved, forKey: Self.walksKey)
+        } catch {
+            // Health is locked with the iPhone: the next time has the same to do
+        }
+    }
+
+    nonisolated private static func walkIdentifier(_ id: String) -> String { "watchbridge-phone-\(id)-active" }
+
+    nonisolated static func walkSample(_ energy: PhoneWalks.Energy, version: Int) -> HKSample {
+        HKQuantitySample(
+            type: HKQuantityType(.activeEnergyBurned), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: energy.kcal),
+            start: energy.record.startDate, end: energy.record.endDate,
+            metadata: [HKMetadataKeySyncIdentifier: walkIdentifier(energy.id), HKMetadataKeySyncVersion: version]
+        )
     }
 
     /// Steps, distance and floors this iPhone counted in the last week. Nil if they can't be read,

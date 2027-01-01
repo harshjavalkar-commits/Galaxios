@@ -495,6 +495,28 @@ final class DailyActivityTests: XCTestCase {
         XCTAssertEqual(walks[.distance]?.map(\.value) ?? [], [2800])
     }
 
+    /// The Move ring gets what walks without the watch burned, once.
+    func testWalksWithoutTheWatchCountForTheMoveRing() throws {
+        let walk = record(.distance, 600, 2000, seconds: 1200), id = "\(walk.start)-1200"
+        let first = PhoneWalks.energy(missed: [walk], weightKg: 70, saved: [:], from: midnight)
+        XCTAssertEqual(first.save.map(\.id), [id])
+        XCTAssertEqual(try XCTUnwrap(first.save.first).kcal, 98, accuracy: 0.01)
+        XCTAssertTrue(first.delete.isEmpty)
+        // Again: nothing to do
+        let again = PhoneWalks.energy(missed: [walk], weightKg: 70, saved: first.saved, from: midnight)
+        XCTAssertTrue(again.save.isEmpty && again.delete.isEmpty)
+        // The watch had half of it, then all
+        var half = walk
+        half.value = 1000
+        XCTAssertEqual(PhoneWalks.energy(missed: [half], weightKg: 70, saved: first.saved, from: midnight).save.map { $0.kcal.rounded() }, [49])
+        let none = PhoneWalks.energy(missed: [], weightKg: 70, saved: first.saved, from: midnight)
+        XCTAssertEqual(none.delete, [id])
+        XCTAssertTrue(none.saved.isEmpty)
+        // Too long ago to be read: stays in Health, and older walks aren't added
+        let later = PhoneWalks.energy(missed: [walk], weightKg: 70, saved: first.saved, from: midnight + 86_400)
+        XCTAssertTrue(later.save.isEmpty && later.delete.isEmpty && later.saved.isEmpty)
+    }
+
     /// 3770 steps with only the iPhone, then 144 with the watch.
     func testADayPartlyWithoutTheWatch() {
         var archive = HealthArchive(file: nil)
