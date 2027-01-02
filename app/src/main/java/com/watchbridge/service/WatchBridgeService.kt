@@ -1,5 +1,6 @@
 package com.watchbridge.service
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
@@ -8,7 +9,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
@@ -26,6 +29,7 @@ import com.watchbridge.ble.BleAdvertiser
 import com.watchbridge.ble.BleConnectionManager
 import com.watchbridge.ble.BondManager
 import com.watchbridge.ble.ConnectionStateMachine
+import com.watchbridge.ble.ReconnectPlan
 import com.watchbridge.call.CallLink
 import com.watchbridge.call.WatchCalls
 import com.watchbridge.complication.Complications
@@ -55,6 +59,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 
 /**
  * Foreground service that owns the entire BLE + ANCS lifecycle.
@@ -89,10 +95,6 @@ class WatchBridgeService : Service() {
 
         /** How often the watchdog checks for a silently dead or stalled reconnect. */
         private const val WATCHDOG_INTERVAL_MS = 30_000L
-        /** Restart a stalled reconnect after this long in the background. */
-        private const val WATCHDOG_STUCK_MS = 90_000L
-        /** Screen-on nudge uses a shorter fuse: the user is looking at a stale watch. */
-        private const val WATCHDOG_SCREEN_ON_STUCK_MS = 10_000L
         /** Minimum interval between GATT server restarts when nudging the iPhone to reconnect. */
         private const val GATT_REFRESH_COOLDOWN_MS = 30_000L
 
@@ -141,7 +143,7 @@ class WatchBridgeService : Service() {
             // The morning card, the first time the screen comes on each day
             serviceScope.launch(Dispatchers.IO) { com.watchbridge.phone.Morning.onScreenOn(context) }
             val sm = stateMachine ?: return
-            kickStalledReconnect(sm, WATCHDOG_SCREEN_ON_STUCK_MS)
+            kickStalledReconnect(sm, userLooking = true)
         }
     }
 
@@ -335,7 +337,7 @@ class WatchBridgeService : Service() {
                         return@collectLatest
                     }
                     val goneAt = System.currentTimeMillis()
-                    delay(LEFT_BEHIND_MS)
+                    awaitAlarm(LEFT_BEHIND_MS)
                     // On the charger the watch isn't being carried away from the iPhone
                     if (settings.isLeftBehindAlertEnabled && bondMgr.isBluetoothEnabled() && !isOnCharger() &&
                         !PhoneSwitch.isAndroid(this@WatchBridgeService)
@@ -356,7 +358,7 @@ class WatchBridgeService : Service() {
         serviceScope.launch(Dispatchers.Main) {
             while (true) {
                 delay(WATCHDOG_INTERVAL_MS)
-                kickStalledReconnect(sm, WATCHDOG_STUCK_MS)
+                kickStalledReconnect(sm, userLooking = false)
             }
         }
         registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
@@ -489,7 +491,7 @@ class WatchBridgeService : Service() {
         return START_STICKY
     }
 
-    private fun kickStalledReconnect(sm: ConnectionStateMachine, staleAfterMs: Long) {
+    private fun kickStalledReconnect(sm: ConnectionStateMachine, userLooking: Boolean) {
         if (PhoneSwitch.isAndroid(this)) return
         val state = sm.state.value
         if (state != lastObservedState) return
@@ -501,9 +503,11 @@ class WatchBridgeService : Service() {
             state != ConnectionStateMachine.State.DISCONNECTED &&
             state != ConnectionStateMachine.State.FAILED
         ) return
-        if (SystemClock.elapsedRealtime() - lastStateChangeMs >= staleAfterMs) {
-            Log.i(TAG, "Watchdog: $state stalled for >=${staleAfterMs}ms, kicking fresh reconnect")
-            sm.kickReconnect()
+        val forMs = SystemClock.elapsedRealtime() - lastStateChangeMs
+        val waiting = state == ConnectionStateMachine.State.WAITING_FOR_PHONE
+        if (ReconnectPlan.isStale(waiting, userLooking, forMs)) {
+            Log.i(TAG, "Watchdog: $state unchanged for ${forMs}ms, kicking fresh reconnect")
+            sm.kickReconnect(userLooking)
         }
     }
 
@@ -566,6 +570,17 @@ class WatchBridgeService : Service() {
             .apply { setReferenceCounted(false) }
             .also { wakeLock = it }
         lock.acquire(time)
+    }
+
+    /** Like delay, but on time even when the watch falls asleep meanwhile. */
+    private suspend fun awaitAlarm(ms: Long) = suspendCancellableCoroutine { continuation ->
+        val alarms = getSystemService(AlarmManager::class.java)
+        val listener = AlarmManager.OnAlarmListener { continuation.resume(Unit) }
+        continuation.invokeOnCancellation { alarms.cancel(listener) }
+        alarms.setExact(
+            AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ms,
+            "Galaxios:leftBehind", listener, Handler(Looper.getMainLooper())
+        )
     }
 
     private fun releaseWakeLock() {

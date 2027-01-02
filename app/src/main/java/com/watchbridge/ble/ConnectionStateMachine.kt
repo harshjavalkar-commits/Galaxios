@@ -13,19 +13,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.min
 
 /**
- * Manages the full connection lifecycle with auto-reconnect and exponential backoff.
+ * Manages the full connection lifecycle with auto-reconnect.
  *
  * States:
  *   IDLE → CONNECTING → CONNECTED → READY
  *                ↑           ↓
  *            WAITING ← DISCONNECTED
  *
- * On disconnect, waits with exponential backoff then auto-reconnects to the
- * bonded device. Resets backoff on successful READY state. Once the quick attempts are
- * used up (iPhone left behind, out of range), it never gives up: it hands over to
+ * On disconnect, auto-reconnects to the bonded device as [ReconnectPlan] says. Once the quick
+ * attempts are used up (iPhone left behind, out of range), it never gives up: it hands over to
  * Android's low-power background connect, which reconnects when the iPhone is back.
  */
 @MainThread
@@ -36,11 +34,6 @@ class ConnectionStateMachine(
 
     companion object {
         private const val TAG = "ConnStateMachine"
-        private const val INITIAL_BACKOFF_MS = 1_000L
-        private const val MAX_BACKOFF_MS = 20_000L
-        private const val BACKOFF_MULTIPLIER = 2.0
-        /** Quick attempts before switching to the background connect. */
-        private const val MAX_RECONNECT_ATTEMPTS = 8
         private const val QUICK_RECONNECT_THRESHOLD_MS = 5_000L
         private const val BOND_GRACE_PERIOD_MS = 35_000L
         /** Brief pause after tearing down a stale GATT handle before opening a fresh link. */
@@ -76,8 +69,7 @@ class ConnectionStateMachine(
     val state: StateFlow<State> = _state.asStateFlow()
 
     private var reconnectJob: Job? = null
-    private var reconnectAttempt = 0
-    private var currentBackoffMs = INITIAL_BACKOFF_MS
+    private val plan = ReconnectPlan()
     private var lastConnectedTimestamp = 0L
     private var autoReconnectEnabled = true
     private var targetDevice: BluetoothDevice? = null
@@ -116,8 +108,7 @@ class ConnectionStateMachine(
             onBluetoothStateChanged(enabled = false)
             return
         }
-        reconnectAttempt = 0
-        currentBackoffMs = INITIAL_BACKOFF_MS
+        plan.startOver()
         reconnectJob?.cancel()
         _state.value = State.CONNECTING
         connectionManager.connectToDevice(device, onFailed = ::onConnectAttemptFailed)
@@ -243,8 +234,10 @@ class ConnectionStateMachine(
      * leave a half-open GATT client handle stuck indefinitely. Tearing down the stale handle,
      * refreshing our GATT server to nudge iOS, and starting fresh reconnects within seconds
      * without requiring the user to toggle Bluetooth off and on.
+     *
+     * While waiting for an iPhone that is away, only that wait is renewed, so the watch can sleep.
      */
-    fun kickReconnect() {
+    fun kickReconnect(userLooking: Boolean) {
         if (!autoReconnectEnabled) return
         if (!bondManager.isBluetoothEnabled()) return
         val stuckState = _state.value
@@ -258,7 +251,15 @@ class ConnectionStateMachine(
             stuckState != State.FAILED
         ) return
         if (!bondManager.hasPairedPhone()) return
-        forceReconnect("watchdog from $stuckState")
+        val waiting = stuckState == State.WAITING_FOR_PHONE
+        forceReconnect("watchdog from $stuckState") {
+            if (waiting) {
+                plan.renewWait(userLooking)
+                scheduleReconnect(delayMs = 0)
+            } else {
+                reconnectToPairedPhone()
+            }
+        }
     }
 
     /**
@@ -279,8 +280,7 @@ class ConnectionStateMachine(
         if (current == State.CONNECTED && connectionManager.isConnected) return
         Log.i(TAG, "Paired iPhone reached HealthGattServer while $current — reconnecting immediately")
         targetDevice = device
-        reconnectAttempt = 0
-        currentBackoffMs = INITIAL_BACKOFF_MS
+        plan.startOver()
         reconnectJob?.cancel()
         if (current == State.CONNECTED) {
             // Stale CONNECTED with no active GATT client handle: reset state without restarting HealthGattServer
@@ -290,18 +290,17 @@ class ConnectionStateMachine(
         connectTo(device)
     }
 
-    private fun forceReconnect(reason: String) {
+    private fun forceReconnect(reason: String, connect: () -> Unit = ::reconnectToPairedPhone) {
         Log.i(TAG, "Force reconnect ($reason): tearing down stale GATT handle and retrying fresh")
         reconnectJob?.cancel()
         connectionManager.disconnectDevice()
         onForceRefreshServer?.invoke()
-        reconnectAttempt = 0
-        currentBackoffMs = INITIAL_BACKOFF_MS
+        plan.startOver()
         _state.value = State.RECONNECTING
         reconnectJob = scope.launch(Dispatchers.Main) {
             delay(FORCE_RECONNECT_SETTLE_MS)
             if (autoReconnectEnabled && bondManager.isBluetoothEnabled() && _state.value != State.READY) {
-                reconnectToPairedPhone()
+                connect()
             }
         }
     }
@@ -326,8 +325,7 @@ class ConnectionStateMachine(
             scope.launch {
                 if (_state.value != State.ADVERTISING) return@launch
                 targetDevice = device
-                reconnectAttempt = 0
-                currentBackoffMs = INITIAL_BACKOFF_MS
+                plan.startOver()
                 _state.value = State.CONNECTING
                 connectionManager.connectAfterIncoming(device)
             }
@@ -381,16 +379,13 @@ class ConnectionStateMachine(
 
             BleConnectionManager.ConnectionState.READY -> {
                 _state.value = State.READY
-                // Reset backoff on successful connection
-                reconnectAttempt = 0
-                currentBackoffMs = INITIAL_BACKOFF_MS
                 autoReconnectEnabled = true
                 // The last connected phone is the one to reconnect to from now on
                 connectionManager.bluetoothDevice?.let {
                     targetDevice = it
                     bondManager.rememberConnectedPhone(it)
                 }
-                Log.i(TAG, "Connection READY — backoff reset")
+                Log.i(TAG, "Connection READY")
             }
 
             BleConnectionManager.ConnectionState.DISCONNECTED -> {
@@ -420,6 +415,8 @@ class ConnectionStateMachine(
                     onDisconnected?.invoke()
                 } else if (wasReady) {
                     onDisconnected?.invoke()
+                    // One that never got as far as sharing notifications didn't hold
+                    plan.onLinkLost(heldMs = if (previousState == State.CONNECTED) 0 else timeSinceConnected)
 
                     if (timeSinceConnected < QUICK_RECONNECT_THRESHOLD_MS) {
                         Log.i(TAG, "Quick disconnect detected (${timeSinceConnected}ms), reconnecting immediately")
@@ -490,34 +487,26 @@ class ConnectionStateMachine(
 
         reconnectJob?.cancel()
 
-        if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
-            Log.i(TAG, "Quick reconnects used up — waiting for iPhone in the background")
-            _state.value = State.WAITING_FOR_PHONE
-            // The background connect has no timeout; if it still fails (e.g. Bluetooth was
-            // turned off), wait a bit before arming it again.
-            val wait = delayMs ?: if (reconnectAttempt == MAX_RECONNECT_ATTEMPTS) 0L else MAX_BACKOFF_MS
-            reconnectAttempt = MAX_RECONNECT_ATTEMPTS + 1
-            reconnectJob = scope.launch {
-                delay(wait)
-                connectionManager.connectInBackground(device, onFailed = ::onConnectAttemptFailed)
+        when (val step = plan.next()) {
+            is ReconnectPlan.Step.Background -> {
+                Log.i(TAG, "Quick reconnects used up — waiting for iPhone in the background")
+                _state.value = State.WAITING_FOR_PHONE
+                reconnectJob = scope.launch {
+                    delay(delayMs ?: step.delayMs)
+                    connectionManager.connectInBackground(device, onFailed = ::onConnectAttemptFailed)
+                }
             }
-            return
-        }
 
-        val actualDelay = delayMs ?: currentBackoffMs
-
-        _state.value = State.WAITING_TO_RECONNECT
-        Log.i(TAG, "Scheduling reconnect #${reconnectAttempt + 1} in ${actualDelay}ms")
-
-        reconnectJob = scope.launch {
-            delay(actualDelay)
-            reconnectAttempt++
-            currentBackoffMs = min(
-                (currentBackoffMs * BACKOFF_MULTIPLIER).toLong(),
-                MAX_BACKOFF_MS
-            )
-            _state.value = State.RECONNECTING
-            connectionManager.connectToDevice(device, onFailed = ::onConnectAttemptFailed)
+            is ReconnectPlan.Step.Quick -> {
+                val wait = delayMs ?: step.delayMs
+                _state.value = State.WAITING_TO_RECONNECT
+                Log.i(TAG, "Scheduling reconnect in ${wait}ms")
+                reconnectJob = scope.launch {
+                    delay(wait)
+                    _state.value = State.RECONNECTING
+                    connectionManager.connectToDevice(device, onFailed = ::onConnectAttemptFailed)
+                }
+            }
         }
     }
 }
